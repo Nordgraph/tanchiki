@@ -27,6 +27,7 @@ for (let g = 0; g < N; g++) {
     if (coop && (snap += dt) > 1 / 25) { snap = 0; ws.forEach((w) => w.send('p', w.pack())); if (A.phase === 'fight') A.send('e', A.packEnemies()); }
     if (A.phase !== last) { if (last === 'fight') { const k = A.run.zone + '.' + A.run.layer + ' ' + (A.node.t === 'fight' ? A.node.obj : A.node.t); (agg[k] ||= []).push([now - t1, A.phase === 'over' ? 1 : 0]); log.push(k + ' ' + (now - t1).toFixed(0) + 'с'); } if (A.phase === 'fight') t1 = now; last = A.phase; }
   }
+  if (coop) while (Q[1].length) { const [t, d] = JSON.parse(Q[1].shift()[1]); if (t === 'p') B.unpack(d, 0); else if (t === 'e') B.unpackEnemies(d); else B.on(t, d, 0); } // дочитать то, что было в пути
   if (coop) { let k = 0; for (const e of A.enemies) if (!B.enemy(e.id)) k++; if (k > 3) console.log('  рассинхрон врагов', k); }
   if (A.result?.win) wins++;
   console.log(`${g + 1}. ${ws.map((w) => w.my.tank).join('+')} ${A.result ? (A.result.win ? 'ПОБЕДА' : 'проиграли') : 'ЗАВИС ' + A.phase + ' ' + A.node?.obj} зона ${A.run.zone + 1}.${A.run.layer} за ${(now / 60).toFixed(1)} мин, ${(bytes / 1024 / now).toFixed(1)} КБ/с, фраги ${ws.map((w) => w.my.kills)}, урон ${ws.map((w) => Math.round(w.my.dmg))}, падений ${ws.map((w) => w.my.downs)}`);
