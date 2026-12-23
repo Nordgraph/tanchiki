@@ -43,6 +43,16 @@ export function play(k, d = {}, at = { v: 1, pan: 0 }) {
     case 'spawn': if (every('sw', 90)) tone('sine', 700, 180, 0.35, 0.05 * v, p); break;
     case 'roar': tone('sawtooth', 70, 150, 0.7, 0.4, { cut: 700, a: 0.05 }); hiss(0.8, 0.3, 300, 1200, { a: 0.1 }); break;
     case 'warn': for (let i = 0; i < 3; i++) tone('square', 640, 640, 0.09, 0.09, { t: ac.currentTime + i * 0.16, cut: 2400 }); break;
+    case 'emp': tone('sawtooth', 1800, 60, 0.6, 0.2 * v, { pan, cut: 3000 }); hiss(0.5, 0.25 * v, 9000, 400, p); break;
+    case 'laser': tone('sawtooth', 220, 205, 1.4, 0.14 * v, { pan, cut: 2600 }); tone('square', 1320, 1250, 1.4, 0.04 * v, { pan, cut: 4000 }); break;
+    case 'blink': tone('sine', 300, 1800, 0.16, 0.22 * v, p); break;
+    case 'rally': [392, 523, 659].forEach((f, i) => tone('sawtooth', f, f, 0.22, 0.12, { t: ac.currentTime + i * 0.1, cut: 2200, a: 0.01 })); break;
+    case 'smoke': hiss(0.7, 0.2 * v, 3000, 500, p); break;
+    case 'decoy': tone('sine', 200, 700, 0.3, 0.2 * v, p); break;
+    case 'build': hiss(0.16, 0.25 * v, 900, 200, p); tone('triangle', 160, 90, 0.12, 0.2 * v, p); break;
+    case 'jump': tone('sawtooth', 90, 340, 0.5, 0.25 * v, { pan, cut: 900 }); break;
+    case 'text': tone('triangle', 1900, 900, 0.12, 0.1 * v, p); break;
+    case 'land': if (d.k?.startsWith('boss')) { hiss(0.6, 0.5 * v, 700, 50, p); tone('sine', 90, 24, 0.6, 0.6 * v, p); } break;
     case 'wave': tone('sawtooth', 196, 196, 0.35, 0.16, { cut: 1400, a: 0.02 }); tone('sawtooth', 294, 294, 0.5, 0.16, { cut: 1400, a: 0.02, t: ac.currentTime + 0.2 }); break;
     case 'win': [392, 494, 587, 784, 988].forEach((f, i) => { tone('triangle', f, f, 0.4, 0.17, { t: ac.currentTime + i * 0.09 }); tone('square', f / 2, f / 2, 0.3, 0.04, { t: ac.currentTime + i * 0.09, cut: 1600 }); }); break;
     case 'lose': [392, 349, 311, 233].forEach((f, i) => tone('sawtooth', f, f * 0.97, 0.5, 0.14, { t: ac.currentTime + i * 0.24, cut: 1100, a: 0.02 })); break;

@@ -2,8 +2,8 @@
 import { build } from 'esbuild'; import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path'; import crypto from 'node:crypto'; import { pathToFileURL } from 'node:url';
 const root = import.meta.dirname, out = path.join(root, 'docs');
 const d = await import(pathToFileURL(path.join(root, 'src/data.js')).href), all = JSON.parse(fs.readFileSync(path.join(root, 'node_modules/@iconify-json/game-icons/icons.json'))).icons, ic = {};
-for (const o of [d.UPS, d.RELICS, d.CURSES, d.PERKS, d.NODES]) for (const k in o) ic[o[k].i] = all[o[k].i].body;
-for (const k of ['gears', 'ping-pong-bat', 'speaker', 'medal', 'rolling-dices', 'wrench', 'token', 'fire-dash', 'armoured-shell', 'turret', 'missile-swarm', 'dome', 'base-dome', 'rocket-thruster', 'checked-shield']) if (all[k]) ic[k] = all[k].body;
+for (const o of [d.UPS, d.RELICS, d.CURSES, d.PERKS, d.NODES, d.GADS]) for (const k in o) ic[o[k].i] = all[o[k].i].body;
+for (const k of ['gears', 'ping-pong-bat', 'speaker', 'medal', 'rolling-dices', 'wrench', 'token', 'fire-dash', 'armoured-shell', 'turret', 'missile-swarm', 'dome', 'base-dome', 'rocket-thruster', 'checked-shield', 'bugle-call', 'smoke-bomb', 'ghost', 'cannon-shot', 'supersonic-bullet', 'three-friends', 'airplane', 'castle', 'cactus', 'mountains', 'factory', 'palm-tree', 'modern-city', 'cargo-ship', 'moon-orbit']) if (all[k]) ic[k] = all[k].body;
 fs.writeFileSync(path.join(root, 'src/icons.gen.js'), '// собрано build.mjs из game-icons.net (CC BY 3.0)\nexport default ' + JSON.stringify(ic) + ';\n');
 fs.mkdirSync(path.join(out, 'fonts'), { recursive: true });
 const js = (await build({ entryPoints: [path.join(root, 'src/main.js')], bundle: true, minify: true, format: 'esm', target: 'es2022', write: false, legalComments: 'none' })).outputFiles[0].contents, css = fs.readFileSync(path.join(root, 'web/style.css'));

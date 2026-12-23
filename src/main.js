@@ -5,14 +5,14 @@ import { PROTO, TANKS, PERKS, EN, OBJ, MUTS, UPS, RELICS, info } from './data.js
 import { initAudio, play, setMusic, setVol, vol } from './audio.js';
 import * as ui from './ui.js';
 
-const KEY = 'tanchiki', def = { name: '', tank: 'scout', open: ['scout', 'hammer'], tokens: 0, perks: {}, heat: 0, maxHeat: 0, best: 0, sfx: 0.7, mus: 0.45, q: 2, shake: 0.3 };
+const KEY = 'tanchiki', def = { name: '', tank: 't34', open: ['scout', 'hammer'], tokens: 0, perks: {}, heat: 0, maxHeat: 0, best: 0, sfx: 0.7, mus: 0.45, q: 2, shake: 0.3 };
 let save; try { save = { ...def, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { save = { ...def }; }
-if (!TANKS[save.tank]) save.tank = 'scout'; vol.sfx = save.sfx; vol.mus = save.mus;
+if (!TANKS[save.tank]) save.tank = 'scout'; for (const k in TANKS) if (!TANKS[k].cost && !save.open.includes(k)) save.open.push(k); vol.sfx = save.sfx; vol.mus = save.mus;
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 
 const view = new View(document.getElementById('gl'), document.getElementById('ov'));
 if (save.q !== 2) view.setQuality(save.q); view.shakeK = save.shake;
-const inp = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, ability: false, dash: false }, keys = new Set(), M = { mx: innerWidth / 2, my: innerHeight / 2, ax: 0, ay: 0, mouse: true, menu: false };
+const inp = { gad: false, mx: 0, my: 0, ax: 0, ay: 0, fire: false, ability: false, dash: false }, keys = new Set(), M = { mx: innerWidth / 2, my: innerHeight / 2, ax: 0, ay: 0, mouse: true, menu: false };
 
 const G = {
   save, view, net: null, world: null, guest: false, joined: false, netState: '', warn: '', S: null,
@@ -67,15 +67,15 @@ function fx(t, d) {
   view.fx(t, d, w); const at = d.x === undefined ? { v: 1, pan: 0 } : { v: Math.max(0, 1 - Math.hypot(d.x - w.my.x, d.y - w.my.y) / 42) ** 1.3, pan: Math.max(-0.8, Math.min(0.8, (d.x - w.my.x) / 30)) };
   play(t === 'die' ? 'boom' : t, t === 'die' ? { r: d.r * (EN[d.k].boss ? 3 : 1.4) } : d, at);
   if (t === 'down') { const p = w.players[d.i]; if (d.i !== w.me) ui.toast(`${p.name} подбит!`, 'Подъедь вплотную, чтобы поднять'); }
-  if (t === 'shieldup') ui.toast('Щит включён', 'Взорвите оба генератора');
+  if (t === 'rally') ui.toast('Ура!'); if (t === 'shieldup') ui.toast('Щит включён', 'Взорвите оба генератора');
 }
 function onUi(t, d) {
   const w = G.world || this; if (!G.world) return;
   if (t === 'phase') {
     const f = d === 'fight'; document.body.classList.toggle('play', f || d === 'clear');
-    if (f) { view.build(w); ui.hudOn(G); G.S = null; const n = w.node, z = w.run.zone % 3; setMusic(n.obj === 'boss' ? 'boss' : 'fight', z); if (n.obj === 'boss') ui.toast(EN['boss' + z].n, '', true); else ui.toast(n.t === 'elite' ? 'Элита' : OBJ[n.obj].n, (n.mut ? `${MUTS[n.mut].n}. ${MUTS[n.mut].d}. ` : '') + OBJ[n.obj].d); if (n.obj === 'boss') play('roar'); M.ax = w.my.x + 8; M.ay = w.my.y; auto.t = auto.n = 0; } else if (d === 'clear') { play('win'); setMusic('map', w.run.zone % 3); } else {
-      ui.hudOff(); setMusic(d === 'over' ? 'menu' : 'map', w.run ? w.run.zone % 3 : 0);
-      if (d === 'map' || d === 'go') ui.map(G); else if (d === 'over') { play(w.result?.win ? 'win' : 'lose'); const r = w.run, n = r.zone * 5 + r.layer + (w.result?.win ? 1 : 0), tok = r.paid ? 0 : Math.round(2 + n * 1.6 + r.zone * 4 + (w.result?.win ? 12 : 0) + w.heat * 2); if (w.result?.win && !w.my.paid) { } save.tokens += tok; r.paid = true; const best = n > save.best; if (best) save.best = n; if (w.result?.win && w.heat >= save.maxHeat && save.maxHeat < 5) { save.maxHeat = w.heat + 1; ui.toast(`Открыта жара ${save.maxHeat}`); } persist(); ui.over(G, tok, best); } else if (d === 'lobby') G.refresh(); else ui.stage(G);
+    if (f) { view.build(w); ui.hudOn(G); G.S = null; const n = w.node, z = w.run.zi; setMusic(n.obj === 'boss' ? 'boss' : 'fight', z); if (n.obj === 'boss') ui.toast(EN['boss' + z].n, '', true); else ui.toast(n.t === 'elite' ? 'Элита' : OBJ[n.obj].n, (n.mut ? `${MUTS[n.mut].n}. ${MUTS[n.mut].d}. ` : '') + OBJ[n.obj].d); if (n.obj === 'boss') play('roar'); M.ax = w.my.x + 8; M.ay = w.my.y; auto.t = auto.n = 0; } else if (d === 'clear') { play('win'); setMusic('map', w.run.zi); } else {
+      ui.hudOff(); setMusic(d === 'over' ? 'menu' : 'map', w.run ? w.run.zi : 0);
+      if (d === 'zones' || (d === 'go' && w.run.opts)) ui.zones(G); else if (d === 'map' || d === 'go') ui.map(G); else if (d === 'over') { play(w.result?.win ? 'win' : 'lose'); const r = w.run, n = r.zone * 5 + r.layer + (w.result?.win ? 1 : 0), tok = r.paid ? 0 : Math.round(2 + n * 1.6 + r.zone * 4 + (w.result?.win ? 12 : 0) + w.heat * 2); save.tokens += tok; r.paid = true; const best = n > save.best; if (best) save.best = n; if (w.result?.win && w.heat >= save.maxHeat && save.maxHeat < 5) { save.maxHeat = w.heat + 1; ui.toast(`Открыта жара ${save.maxHeat}`); } persist(); ui.over(G, tok, best); } else if (d === 'lobby') G.refresh(); else ui.stage(G);
     }
   }
   if (t === 'vote') ui.votes(G); if (t === 'rdy') ui.rdy(G);
@@ -89,7 +89,7 @@ const CODE = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', Ar
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return; const w = G.world, f = w && (w.phase === 'fight' || w.phase === 'clear');
   if (e.code === 'Escape') { if (M.menu) G.closeMenu(); else if (w && w.phase !== 'lobby') { M.menu = true; keys.clear(); inp.fire = false; ui.pause(G, vol); } return; }
-  if (CODE[e.code]) keys.add(CODE[e.code]); if (!f) return; if (e.code === 'Space') { inp.dash = true; e.preventDefault(); } if (e.code === 'KeyE') inp.ability = true; if (e.code === 'KeyQ') ping(); if (e.code.startsWith('Arrow') || e.code === 'Tab') e.preventDefault();
+  if (CODE[e.code]) keys.add(CODE[e.code]); if (!f) return; if (e.code === 'Space') { inp.dash = true; e.preventDefault(); } if (e.code === 'KeyE') inp.ability = true; if (e.code === 'KeyF' && !e.repeat) inp.gad = true; if (e.code === 'KeyQ') ping(); if (e.code.startsWith('Arrow') || e.code === 'Tab') e.preventDefault();
 });
 addEventListener('keyup', (e) => { if (CODE[e.code]) keys.delete(CODE[e.code]); if (e.code === 'KeyE') inp.ability = false; });
 addEventListener('blur', () => { keys.clear(); inp.fire = inp.ability = false; });
@@ -106,7 +106,7 @@ function sim(dt) {
   const w = G.world; if (!w || w.phase === 'lobby') return;
   if (!G.net && M.menu) return;
   inp.mx = M.menu ? 0 : (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0); inp.my = M.menu ? 0 : (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0); inp.ax = M.ax; inp.ay = M.ay; if (G.bot) G.bot(w, inp);
-  w.update(Math.min(dt, 0.3), inp); inp.dash = false;
+  w.update(Math.min(dt, 0.3), inp); inp.dash = inp.gad = false;
   if (G.net?.up) { const k = G.net.mode === 'p2p' ? 1 : 2; if ((sp += dt) > 0.033 * k) { sp = 0; G.net.send('p', w.pack(), true); } if (w.host && w.phase === 'fight' && (se += dt) > 0.05 * k) { se = 0; G.net.send('e', w.packEnemies(), true); } }
 }
 function frame(now) {

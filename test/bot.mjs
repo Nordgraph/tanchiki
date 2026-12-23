@@ -3,11 +3,11 @@ const HH = 44, WW = 64, dt = 1 / 60;
 export let skill = 0.7; export const setSkill = (v) => (skill = v);
 export function bot(w, S) {
   const p = w.my, i = { mx: 0, my: 0, ax: p.x + 5, ay: p.y, fire: false, ability: false, dash: false };
-  let e = null, d = 1e9; for (const q of w.enemies) { if (q.born || q.inv) continue; const x = Math.hypot(q.x - p.x, q.y - p.y) * (w.free(p.x, p.y, q.x, q.y) ? 0.5 : 1); const y = q.k === 'nest' || q.k === 'gen' ? x * 0.35 : x; if (y < d) { d = y; e = q; } }
+  let e = null, d = 1e9; for (const q of w.enemies) { if (q.born || q.inv) continue; const x = Math.hypot(q.x - p.x, q.y - p.y) * (w.free(p.x, p.y, q.x, q.y) ? 0.5 : 1); const y = q.k === 'nest' || q.k === 'gen' ? x * 0.35 : x, z = q.id === S.tgt ? y * 0.45 : y; if (z < d) { d = z; e = q; } } S.tgt = e?.id;
   if (!w.flow || (S.ft = (S.ft || 0) - dt) < 0) { S.ft = 0.3; }
   let gx = 0, gy = 0; const want = p.tank === 'porcupine' ? 6 : 10;
-  const goal = w.ally.active && w.ally.state === 'down' ? w.ally : w.node.obj === 'capture' ? w.point : null;
-  if (goal && Math.hypot(goal.x - p.x, goal.y - p.y) > 2.5) { const f = path(w, p, goal); gx = f[0] * 1.5; gy = f[1] * 1.5; }
+  const goal = w.ally.active && w.ally.state === 'down' ? w.ally : w.node.obj === 'capture' ? w.point : w.node.obj === 'convoy' ? w.cart : null; i.gad = w.enemies.length > 2;
+  if (goal && Math.hypot(goal.x - p.x, goal.y - p.y) > (w.cart ? 5 : 2.5)) { const f = path(w, p, goal); gx = f[0] * 1.5; gy = f[1] * 1.5; }
   if (e) {
     const D = Math.hypot(e.x - p.x, e.y - p.y), a = Math.atan2(e.y - p.y, e.x - p.x), los = w.free(p.x, p.y, e.x, e.y);
     const tt = D / p.st.bspd, err = (1 - skill) * 0.25 * Math.sin(w.time * 3 + p.i); i.ax = p.x + Math.cos(a + err) * D + e.vx * tt; i.ay = p.y + Math.sin(a + err) * D + e.vy * tt; i.fire = los || d < 5; i.ability = los && D < 14;
