@@ -159,4 +159,11 @@ addEventListener('pagehide', () => G.net?.close());
 addEventListener('beforeunload', (e) => { if (G.world && !G.world.run?.range && !['lobby', 'over'].includes(G.world.phase)) e.preventDefault(); });
 
 if (location.hash.length > 6) { G.code = location.hash.slice(1).replace(/[^a-z0-9]/g, ''); G.guest = true; G.net = { up: false, mode: '', ping: 0, send() {}, close() {} }; }
+// вышла новая версия: в меню страница обновляется сама, посреди забега и в комнате не трогаем
+const ver = /v=(\w+)/.exec(document.querySelector('script[src*="game.js"]')?.src || '')?.[1]; let verT = -1e9;
+async function fresh() {
+  if (!ver || document.hidden || performance.now() - verT < 60000 || (G.world && G.world.phase !== 'lobby') || (G.net && !(G.guest && !G.joined))) return; verT = performance.now();
+  try { const v = /game\.js\?v=(\w+)/.exec(await (await fetch(location.pathname, { cache: 'reload' })).text())?.[1]; if (v && v !== ver && sessionStorage.tzv !== v && !G.world && (!G.net || !G.joined)) { sessionStorage.tzv = v; location.reload(); } } catch { /* нет сети: играем в то, что есть */ }
+}
+fresh(); setInterval(fresh, 20000); document.addEventListener('visibilitychange', fresh);
 G.refresh(); document.fonts?.load("20px 'Dela Gothic One'", 'Башню').then(() => {}); window.game = G; requestAnimationFrame(frame);
