@@ -54,10 +54,10 @@ export class View {
     this.lasM = [0, 1].map((i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(PCOL[i]).multiplyScalar(2.6) })); m.visible = false; this.world.add(m); return m; });
     this.saws = [...Array(4)].map(() => { const t = new Tank('saw'); t.root.visible = false; this.world.add(t.root); return t; }); this.decM = new Map(); this.cartM = new Tank('truck', '', 1.25); this.cartM.root.visible = false; this.world.add(this.cartM.root);
     this.tanks = new Map(); this.pt = [null, null]; this.drones = []; this.gt = new Map(); this.nums = []; this.pings = []; this.arcs = []; this.shake = 0; this.kick = new THREE.Vector2(); this.look = new THREE.Vector3(WW / 2, 0, HH / 2); this.zoom = 1; this.time = 0; this.gridV = -1; this.ray = new THREE.Raycaster(); this.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.95); this.quality = 2; this.hurtT = 0; this.shakeK = 0.3;
-    this.buildLobby(); addEventListener('resize', () => this.resize()); this.resize();
+    this.buildLobby(); addEventListener('resize', () => { this.resize(); setTimeout(() => this.resize(), 350); }); this.resize();
   }
-  resize() { const w = innerWidth, h = innerHeight, pr = min(devicePixelRatio || 1, [0.75, 1, 1.5][this.quality]); this.r.setPixelRatio(pr); this.r.setSize(w, h, false); this.comp.setPixelRatio(pr); this.comp.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); const d = min(devicePixelRatio || 1, 2); this.ov.width = w * d; this.ov.height = h * d; this.g.setTransform(d, 0, 0, d, 0, 0); this.w = w; this.h = h; }
-  setQuality(q) { this.quality = q; this.sun.shadow.mapSize.setScalar(q ? 2048 : 1024); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.bloom.enabled = q > 0; this.resize(); }
+  resize() { const w = innerWidth, h = innerHeight, pr = min(devicePixelRatio || 1, (this.phone ? [1, 1.5, 2] : [0.75, 1, 1.5])[this.quality]); this.r.setPixelRatio(pr); this.r.setSize(w, h, false); this.comp.setPixelRatio(pr); this.comp.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); const d = min(devicePixelRatio || 1, 2); this.ov.width = w * d; this.ov.height = h * d; this.g.setTransform(d, 0, 0, d, 0, 0); this.w = w; this.h = h; }
+  setQuality(q) { this.quality = q; this.sun.shadow.mapSize.setScalar(q > (this.phone ? 1 : 0) ? 2048 : 1024); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.bloom.enabled = q > 0; this.resize(); }
 
   // ---------- пулы ----------
   inst(n, g, m, sh = false) { const i = new THREE.InstancedMesh(g, m, n); i.frustumCulled = false; i.castShadow = sh; i.count = 0; i.setColorAt(0, K.set('#fff')); this.world.add(i); return i; }
@@ -223,7 +223,7 @@ export class View {
     // камера
     const ax = (ui.ax - fo.x) * 0.2, ay = (ui.ay - fo.y) * 0.2, al = hypot(ax, ay), am = al > 4 ? 4 / al : 1, k = min(1, 7 * dt);
     this.look.x += (min(WW - 8, max(8, fo.x + ax * am)) - this.look.x) * k; this.look.z += (min(HH - 5, max(6, fo.y + ay * am)) - this.look.z) * k;
-    this.shake = max(0, this.shake - dt * 2.4); this.kick.multiplyScalar(1 - min(1, 12 * dt)); const sh = this.shake * this.shakeK * 0.55, zz = this.zoom * (this.cam.aspect < 1.5 ? 1.15 : 1);
+    this.shake = max(0, this.shake - dt * 2.4); this.kick.multiplyScalar(1 - min(1, 12 * dt)); const sh = this.shake * this.shakeK * 0.55, zz = this.zoom * (this.cam.aspect < 1.5 ? 1.15 : this.h < 520 ? 0.86 : 1);
     const cx = this.look.x + sin(tm * 38) * sh + this.kick.x * this.shakeK, cz = this.look.z + cos(tm * 33) * sh + this.kick.y * this.shakeK;
     this.cam.position.set(cx, 27 * zz, cz + 17.5 * zz); this.cam.lookAt(cx, 0, cz + 0.8);
     this.sun.target.position.set(this.look.x, 0, this.look.z); this.sun.position.set(this.look.x - 18, 40, this.look.z + 16);
@@ -271,7 +271,7 @@ export class View {
     this.comp.render(); this.overlay(w, dt, ui);
   }
   frameLobby(dt) {
-    const t = this.time, wide = this.cam.aspect > 1.15; this.cam.position.set(wide ? -2.2 : 0, wide ? 7.2 : 10, wide ? 19.5 : 24); this.cam.lookAt(wide ? -2.2 : 0, wide ? 0.9 : -3.5, 0); this.cam.setViewOffset(this.w, this.h, wide ? -this.w * 0.12 : 0, 0, this.w, this.h);
+    const t = this.time, wide = this.cam.aspect > 1.15; this.cam.position.set(wide ? -2.2 : 0, wide ? 7.2 : 10, wide ? 19.5 : 24); this.cam.lookAt(wide ? -2.2 : 0, wide ? 0.9 : -3.5, 0); this.cam.setViewOffset(this.w, this.h, wide ? -this.w * (this.h < 520 ? 0.3 : 0.12) : 0, wide && this.h < 520 ? this.h * 0.2 : 0, this.w, this.h);
     this.sun.target.position.set(0, 0, 0); this.sun.position.set(-14, 26, 16);
     this.lt.forEach((q, i) => { if (!q) return; const x = i ? 3.3 : -3.3; q.pose(x, 0, (i ? 2.3 : 0.9) + sin(t * 0.5 + i) * 0.35, (i ? 2.1 : 1.1) + sin(t * 0.9 + i * 2) * 0.6, 0.56 + (q.spin > 0 ? q.spin * q.spin * 5 : 0)); q.spin = max(0, q.spin - dt * 2.4); });
     this.comp.render(); this.cam.clearViewOffset();

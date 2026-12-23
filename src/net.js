@@ -30,6 +30,7 @@ class Mqtt {
     }
     this.buf = b.slice(p);
   }
+  again() { if (this.dead) return; this.up = false; clearInterval(this.pi); const w = this.ws; if (w) { w.onclose = w.onmessage = w.onopen = null; try { w.close(); } catch {} } this.wait = 1500; this.open(); }
   pub(topic, data) { if (!this.up) return; const t = str(topic), o = new Uint8Array(t.length + data.length); o.set(t); o.set(data, t.length); this.pkt(0x30, o); }
   close() { this.dead = true; clearInterval(this.pi); try { this.ws.close(); } catch {} }
 }
@@ -114,5 +115,7 @@ export class Net {
     this.sq = (this.sq || Promise.resolve()).then(() => this.brokerSend(s)).catch(() => {});
   }
   send(t, d, loose = false) { if (this.up) this.raw([t, d], loose); }
+  // телефон проснулся: старые сокеты могли умереть молча
+  wake() { for (const b of this.br || []) b.again(); }
   close() { if (this.up) this.raw(['bye'], false); this.closed = true; clearInterval(this.timer); for (const b of this.br || []) b.close(); this.kill(); this.up = false; }
 }

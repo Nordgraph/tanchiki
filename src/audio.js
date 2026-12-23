@@ -1,8 +1,8 @@
 // Весь звук синтезируется на лету: выстрелы, взрывы и музыка. Ни одного файла.
 let ac, sfx, mus, noise, dly, last = {}, mode = 'menu', zone = 0, step = 0, next = 0;
 export const vol = { sfx: 0.7, mus: 0.45 };
-export function initAudio() {
-  if (ac) { ac.resume(); return; }
+export function initAudio(only) {
+  if (ac) { ac.resume(); return; } if (only) return;
   ac = new AudioContext(); const c = ac.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 6; c.connect(ac.destination);
   sfx = ac.createGain(); mus = ac.createGain(); sfx.connect(c); mus.connect(c); setVol();
   dly = ac.createDelay(1); dly.delayTime.value = 0.363; const fb = ac.createGain(); fb.gain.value = 0.35; const dg = ac.createGain(); dg.gain.value = 0.3; dly.connect(fb).connect(dly); dly.connect(dg).connect(mus);
