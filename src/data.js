@@ -181,6 +181,8 @@ export const EN = {
   flamer: { n: 'Горыныч', hp: 95, spd: 6.4, r: 1, pref: 3.5, range: 7.5, cd: 0.1, bspd: 11, dmg: 5, cost: 2.8, scrap: 3, from: 6 },
   copter: { n: 'Вертушка', hp: 62, spd: 7.5, r: 1, pref: 9, range: 16, cd: 2.6, bspd: 14, dmg: 8, cost: 2.8, scrap: 3, from: 7, fly: 1 },
   rocketeer: { n: 'Ракетчик', hp: 75, spd: 4, r: 1, pref: 15, range: 26, cd: 3.6, bspd: 8.5, dmg: 17, cost: 3, scrap: 3, from: 9 },
+  dummy: { n: 'Мишень', hp: 260, spd: 0, r: 1, pref: 0, range: 0, cd: 9, bspd: 0, dmg: 0, cost: 0, scrap: 0, from: 99, look: 'n1.7x1.7 barrel1.5 #f3e6c8,#e33b3b t:none g:none' },
+  dummy2: { n: 'Мишень на колёсах', hp: 200, spd: 5, r: 0.95, pref: 15, range: 60, cd: 9, bspd: 0, dmg: 0, cost: 0, scrap: 0, from: 99, mv: 'crab', wp: 'none', look: 'w1.9x1.4 box0.6 #f3e6c8,#e33b3b t:dome g:none' },
   nest: { n: 'Сборочный цех', hp: 420, spd: 0, r: 1.7, pref: 0, range: 0, cd: 4.2, bspd: 0, dmg: 0, cost: 0, scrap: 10, from: 99 },
   gen: { n: 'Генератор', hp: 380, spd: 0, r: 1.3, pref: 0, range: 0, cd: 9, bspd: 0, dmg: 0, cost: 0, scrap: 5, from: 99 },
   boss0: { n: 'Комбайн', boss: 1, hp: 6500, spd: 5, r: 2.5, pref: 9, range: 60, cd: 1, bspd: 12, dmg: 9, cost: 0, scrap: 45, from: 99 },

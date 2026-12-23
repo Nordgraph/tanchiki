@@ -302,7 +302,7 @@ export class View {
   frameLobby(dt) {
     const t = this.time, wide = this.cam.aspect > 1.15; this.cam.position.set(wide ? -2.2 : 0, wide ? 7.2 : 10, wide ? 19.5 : 24); this.cam.lookAt(wide ? -2.2 : 0, wide ? 0.9 : -3.5, 0); this.cam.setViewOffset(this.w, this.h, wide ? -this.w * (this.h < 520 ? 0.3 : 0.12) : 0, wide && this.h < 520 ? this.h * 0.2 : 0, this.w, this.h);
     this.sun.target.position.set(0, 0, 0); this.sun.position.set(-14, 26, 16);
-    this.lt.forEach((q, i) => { if (!q) return; const x = i ? 3.3 : -3.3; q.pose(x, 0, (i ? 2.3 : 0.9) + sin(t * 0.5 + i) * 0.35, (i ? 2.1 : 1.1) + sin(t * 0.9 + i * 2) * 0.6, 0.56 + (q.spin > 0 ? q.spin * q.spin * 5 : 0)); q.spin = max(0, q.spin - dt * 2.4); });
+    this.lt.forEach((q, i) => { if (!q) return; const x = i ? 3.3 : -3.3; q.pose(x, 0, (i ? 2.3 : 0.9) + sin(t * 0.5 + i) * 0.35 - (this.lobA || 0), (i ? 2.1 : 1.1) + sin(t * 0.9 + i * 2) * 0.6 - (this.lobA || 0), 0.56 + (q.spin > 0 ? q.spin * q.spin * 5 : 0)); q.spin = max(0, q.spin - dt * 2.4); });
     this.comp.render(); this.cam.clearViewOffset();
   }
   runBullets(w, dt) {

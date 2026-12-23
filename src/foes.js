@@ -102,7 +102,7 @@ export const FOES = {
   pew(e, k) { this.fxr('eshot', { x: r2(e.x + cos(e.t) * (e.r + 0.5)), y: r2(e.y + sin(e.t) * (e.r + 0.5)), a: r2(e.t), k: k || 'grunt' }); },
   arm(e, s, p, pa, pd, see) {
     const [n = 1, q = 0.15] = s.wa, w = s.wp, blind = w === 'mort' || w === 'seek' || w === 'pud' || w === 'spawn'; if (e.cd > 0 || pd > s.range || (!blind && (!see || abs(adiff(pa, e.t)) > 0.35))) return;
-    e.cd = s.cd * (0.85 + random() * 0.3); const lead = this.depth > 3 ? 0.5 : 0.2, tt = pd / (s.bspd || 14), a = atan2(p.y + p.vy * tt * lead - e.y, p.x + p.vx * tt * lead - e.x);
+    e.cd = s.cd * (0.85 + random() * 0.3); const lead = min(0.65, 0.3 + 0.03 * this.depth), tt = pd / (s.bspd || 14), a = atan2(p.y + p.vy * tt * lead - e.y, p.x + p.vx * tt * lead - e.x);
     switch (w) {
       case 'fan': for (let i = 0; i < n; i++) this.eshoot(e, a + (i - (n - 1) / 2) * q); break;
       case 'aim': for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * 0.9; this.eshoot(e, a, { sx: e.x - sin(a) * o, sy: e.y + cos(a) * o }); } break;

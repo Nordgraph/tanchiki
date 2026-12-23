@@ -23,6 +23,7 @@ export const GOALS = {
   goal(n, dt) {
     const l = this.actives().filter((p) => p.state === 'ok'), M = this.marks, d = this.depth, near = (m, R) => l.filter((p) => hypot(p.x - m.x, p.y - m.y) < R).length, done = () => M.filter((m) => m.d).length;
     switch (n.obj) {
+      case 'range': this.tickRange(dt); break;
       case 'hunt': this.trickle(dt, 7 + d * 0.35, 6.5); if (this.fightT > 1 && !this.enemies.some((e) => e.k === 'ace')) this.win(); break;
       case 'carrier': this.trickle(dt, 5 + d * 0.3, 8); if (this.fightT > 1 && !this.enemies.some((e) => e.k === 'carrier')) this.win(); break;
       case 'crates': M.forEach((m, i) => { if (!m.d && near(m, 2.2)) this.emit('mk', [i, 1]); }); this.prog = (done() / M.length) * 100; this.trickle(dt, 9 + d * 0.45); if (done() === M.length) this.win(); break;
@@ -50,6 +51,7 @@ export const GOALS = {
   goalText() {
     const n = this.node, M = this.marks, dn = M.filter((m) => m.d).length, c = (k) => this.enemies.filter((e) => e.k === k), pr = this.prog / 100, pc = floor(this.prog) + '%';
     switch (n?.obj) {
+      case 'range': return [`Полигон: ${this.dps} урона/с`, null, ''];
       case 'hunt': { const e = c('ace')[0]; return ['Подбейте Туза', e ? e.hp / e.max : 1, '']; } case 'carrier': { const l = c('carrier'); return [`Авианосцы: осталось ${l.length}`, l.length ? l.reduce((s, e) => s + e.hp / e.max, 0) / 2 : 0, '']; }
       case 'crates': return [`Ящики: ${dn} из ${M.length}`, pr, '']; case 'race': return [`Кольцо ${min(dn + 1, M.length)} из ${M.length}`, pr, '']; case 'relay': return [`Точка ${min(dn + 1, 3)} из 3`, pr, pc]; case 'tally': return [`Подбито ${min(this.tally, this.tallyGoal())} из ${this.tallyGoal()}`, pr, ''];
       case 'trucks': return ['Не дайте грузовикам уйти', pr, '']; case 'bombs': { const q = M.filter((m) => !m.d).sort((a, b) => a.t - b.t)[0]; return [`Бомбы: осталось ${M.length - dn}`, q ? q.f || 0 : 1, q ? `рванёт через ${max(0, ceil(q.t))} с` : '']; }

@@ -114,6 +114,11 @@ export class World {
     if (id === 'r_second') p.xl++; p.xl += max(0, p.st.lives - lv);
     this.sendBuild(id); this.ui('got', id);
   }
+  // продать одну штуку: вместе с ней уходит всё, что она давала
+  sell(id) {
+    const p = this.my, lv = p.st.lives; if (!p.b[id] || CURSES[id]) return false; if (!--p.b[id]) delete p.b[id];
+    if (GADS[id]) p.gadCd = 0; this.recalc(p); p.xl = max(0, p.xl - max(0, lv - p.st.lives) - (id === 'r_second' ? 1 : 0)); this.sendBuild(); return true;
+  }
   cleanse() { const p = this.my; const c = Object.keys(p.b).filter((k) => CURSES[k]); if (!c.length) return null; const id = c[floor(random() * c.length)]; delete p.b[id]; this.recalc(p); this.sendBuild(); return id; }
   sendBuild(got) { const p = this.my; this.send('build', { b: p.b, tank: p.tank, name: p.name, perks: p.perks, got }); }
   heal(p, v) { if (p.state !== 'ok') return; const h = min(v * p.st.heal, p.st.maxHp - p.hp); if (h > 0) { p.hp += h; if (h >= 1) this.fx('heal', { x: p.x, y: p.y, v: h }); } }
@@ -171,16 +176,33 @@ export class World {
     if (this.host) this.plan(n);
   }
 
+  // ---------- полигон: обкатать любой танк до покупки ----------
+  startRange(tank, perks) {
+    const p = this.my; Object.assign(p, { tank, perks, b: {}, dmg: 0, kills: 0, abCd: 0 }); this.recalc(p); p.hp = p.st.maxHp;
+    this.run = { seed: 1, zone: 0, zi: 0, layer: 0, idx: 0, map: [], path: [], fights: 0, t0: this.time, range: 1 }; this.startFight({ t: 'fight', obj: 'range', seed: 7, to: [] });
+    this.grid.fill(0); this.hp.fill(0); const put = (x, y, w, h, v) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) { this.grid[j * W + i] = v; this.hp[j * W + i] = TILE_HP[v]; } };
+    put(10, 4, 1, 4, BRICK); put(10, 14, 1, 4, BRICK); put(20, 9, 2, 1, STEEL); put(20, 12, 2, 1, STEEL); put(26, 4, 1, 2, BARREL); put(26, 16, 1, 2, BARREL); this.gridV++;
+    this.slots = [[24, 22], [32, 13], [32, 31], [48, 22], [48, 9], [48, 35], [38, 17, 1], [38, 27, 1]].map(([x, y, m]) => ({ x, y, k: m ? 'dummy2' : 'dummy', t: 0.2 })); this.dl = []; this.dps = 0;
+    this.ui('phase', 'fight');
+  }
+  tickRange(dt) {
+    const p = this.my; p.hp = p.st.maxHp; if (p.state !== 'ok') p.state = 'ok';
+    for (const s of this.slots) { if (s.id && this.enemy(s.id)) { s.t = 1.6; continue; } if ((s.t -= dt) < 0) { s.t = 1.6; this.spawnEnemy(s.k, s.x, s.y); s.id = this.enemies[this.enemies.length - 1].id; } }
+    if ((this.dlT = (this.dlT || 0) - dt) < 0) { this.dlT = 0.5; this.dl.push(p.dmg); if (this.dl.length > 7) this.dl.shift(); this.dps = Math.round((p.dmg - this.dl[0]) / (0.5 * max(1, this.dl.length - 1))); }
+  }
+
   // ---------- режиссёр (хост) ----------
+  // толпа: в начале забега врагов мало и каждый опасный, к концу их много и каждый по отдельности слабее
+  get crowd() { return 0.58 + 0.05 * this.depth; }
   mul() {
     const d = this.depth, h = this.heat;
-    const q = MUTS[this.node?.mut] || {}; return { hp: (1 + 0.26 * d + 0.06 * d * d + 0.0022 * d * d * d) * (1 + 0.14 * h) * (this.coop ? 1.12 : 0.48) * (q.hp || 1), dmg: (this.coop ? 1.07 : 0.72) * (1 + 0.085 * d) * (1 + 0.09 * h) * (q.dmg || 1), cnt: (this.coop ? 1.25 : 0.72) * (1 + 0.06 * h) * (q.cnt || 1) };
+    const q = MUTS[this.node?.mut] || {}; return { hp: (1 + 0.26 * d + 0.06 * d * d + 0.0022 * d * d * d) * (1 + 0.14 * h) * (this.coop ? 1.18 : 0.6) * (q.hp || 1), dmg: (this.coop ? 1.1 : 0.82) * (1 + 0.085 * d) * (1 + 0.09 * h) * (q.dmg || 1), cnt: (this.coop ? 1.25 : 0.72) * (1 + 0.06 * h) * (q.cnt || 1) * this.crowd };
   }
   mob(budget) {
     const d = this.depth, out = []; let types = Object.keys(EN).filter((k) => EN[k].from <= d); types.push(...this.locals(types.length));
     if (this.node.mut === 'swarm') types = types.filter((k) => EN[k].cost < 1.6);
     const lim = {}; 
-    while (budget > 0.5 && out.length < 26) {
+    while (budget > 0.5 && out.length < 34) {
       const k = types[floor(random() * types.length)];
       lim[k] = (lim[k] || 0) + 1;
       if (EN[k].cost > budget + 0.6 && k !== 'scout') { budget -= 0.2; continue; }
@@ -220,7 +242,7 @@ export class World {
   }
   spawnEnemy(k, x, y, aff = null, delay = 0) {
     const d = EN[k], m = this.mul();
-    let hp = d.hp * m.hp;
+    let hp = d.hp * m.hp * (!d.boss && d.from < 99 ? this.crowd ** -0.8 : 1);
     const q = MUTS[this.node?.mut]; if (!aff && !d.boss && d.from < 99 && q?.elite && random() < q.elite) aff = this.affix();
     if (d.boss) hp = bossHp(this.run.zi) * (1 + 0.14 * this.heat) * (this.coop ? 1.1 : 0.42) * (1 + 0.9 * max(0, this.run.zone - 3));
     if (aff) hp = hp * (aff === 'big' ? 3.4 : 2.4) + 60;
@@ -611,9 +633,10 @@ export class World {
   enemyDead(d) {
     const e = this.enemy(d.id); this.enemies = this.enemies.filter((q) => q.id !== d.id);
     const s = EN[d.k], p = this.my; this.fx('die', { ...d, r: e ? e.r : s.r, a: e ? e.a : 0 });
-    let n = Math.round(s.scrap * (d.aff ? 3 : 1) * (this.node?.mut === 'gold' ? 2 : 1) * (MUTS[this.node?.mut]?.scrap || 1) * (s.tr?.drop ? 3 : 1)); if (d.by < 0) n = 0; else this.tally++;
+    const rare = s.from < 99 ? 1 / this.crowd : 1; // врагов меньше, зато с каждого падает больше
+    let n = s.scrap * rare * (d.aff ? 3 : 1) * (this.node?.mut === 'gold' ? 2 : 1) * (MUTS[this.node?.mut]?.scrap || 1) * (s.tr?.drop ? 3 : 1); n = floor(n + random()); if (d.by < 0) n = 0; else this.tally++;
     while (n > 0) { const v = n >= 10 ? 5 : n >= 4 ? 2 : 1; n -= v; this.drop('scrap', d.x, d.y, v); }
-    if (d.by >= 0 && random() < (d.aff ? 0.6 : 0.045 + 0.035 * (p.b.trophy || 0)) * p.st.hearts && !s.boss) this.drop('heart', d.x, d.y, 20);
+    if (d.by >= 0 && random() < (d.aff ? 0.6 : (0.045 + 0.035 * (p.b.trophy || 0)) * rare) * p.st.hearts && !s.boss) this.drop('heart', d.x, d.y, 20);
     if (d.by !== this.me) return;
     const b = p.b; p.kills++; p.kilT = 0; { const c = { x: d.x, y: d.y }; this.trig('kill', c); if (d.s & 1) this.trig('killburn', c); if (d.s & 2) this.trig('killcold', c); if (d.s & 4) this.trig('killacid', c); }
     if (b.vamp) this.heal(p, 2 * b.vamp); if (b.hype) { p.hy = min(10, p.hy + 1); p.hyT = 6; }
@@ -706,7 +729,7 @@ export class World {
     const tx = (x + bx + 0.5) * T - e.x, ty = (y + by + 0.5) * T - e.y, l = hypot(tx, ty) || 1; return [tx / l, ty / l];
   }
   eshoot(e, a, o = {}) { // вражеские снаряды копятся за шаг и уходят одной пачкой
-    const s = EN[e.k], m = this.mul().dmg * (e.aff ? 1.25 : 1), n = o.off ?? e.r + 0.4, mb = (MUTS[this.node?.mut]?.bspd || 1) * (e.aff === 'aim' ? 1.35 : 1);
+    const s = EN[e.k], m = this.mul().dmg * (e.aff ? 1.25 : 1) * (s.boss ? 1 : this.crowd ** -0.45), n = o.off ?? e.r + 0.4, mb = (MUTS[this.node?.mut]?.bspd || 1) * (e.aff === 'aim' ? 1.35 : 1);
     const b = [this.id(), r2((o.sx ?? e.x) + cos(a) * n), r2((o.sy ?? e.y) + sin(a) * n), Math.round(a * 1000) / 1000, r2((o.spd || s.bspd) * mb), r2((o.dmg || s.dmg) * m), o.r || 0.32, o.life || 4, o.k || (e.aff === 'hom' ? 4 : e.aff === 'frost' ? 7 : 0)];
     (this.ebq ||= []).push(b); if (e.aff === 'twin' && !o.tw && !s.boss) this.eshoot(e, a + 0.13, { ...o, tw: 1 });
   }
@@ -724,7 +747,7 @@ export class World {
       e.frost = max(0, e.frost - dt);
       const s = EN[e.k], slow = e.frost > 0 ? (s.boss ? 0.88 : 0.65) : 1, sp = s.spd * slow * (e.aff === 'fast' ? 1.5 : 1) * (MUTS[this.node?.mut]?.spd || 1) * (e.hurry || 1);
       let p = null, pd = 1e9; for (const q of s.boss ? tg : seen) { const d = hypot(q.x - e.x, q.y - e.y) * (q.i === e.tg ? 0.8 : 1) * (q.bait || ((q.tank === 'maus' && q.abT > 0) || q.tn > 0 ? 0.25 : 1)); if (d < pd) { pd = d; p = q; } } if (!p) { e.vx *= 1 - min(1, 4 * dt); e.vy *= 1 - min(1, 4 * dt); e.t += e.st * dt; continue; } e.tg = p.i; pd = hypot(p.x - e.x, p.y - e.y);
-      const los = this.free(e.x, e.y, p.x, p.y), pa = atan2(p.y - e.y, p.x - e.x); e.cd -= dt * slow * (e.aff === 'fast' ? 1.3 : 1) * (MUTS[this.node?.mut]?.cd || 1) * (e.hurry || 1);
+      const los = this.free(e.x, e.y, p.x, p.y), pa = atan2(p.y - e.y, p.x - e.x); e.cd -= dt * slow * (e.aff === 'fast' ? 1.3 : 1) * (MUTS[this.node?.mut]?.cd || 1) * (e.hurry || 1) * (s.boss ? 1 : this.crowd ** -0.25); if (!s.boss && s.spd) this.dodge(e, dt);
       if (s.spd && !s.boss && !s.fly && this.flow[this.idx(e.x, e.y)] > 1e8) { if ((e.lost = (e.lost || 0) + dt) > 5) { e.lost = 0; const q = this.spawnPoint(); e.x = q.x; e.y = q.y; } } else e.lost = 0; // замуровало: переезжает
       let mx = 0, my = 0;
       if (s.boss) { [mx, my] = this.boss(e, p, pa, pd, dt); } else if (s.mv) [mx, my] = this.think2(e, s, p, pa, pd, los, dt); else if (s.spd) [mx, my] = this.think(e, s, p, pa, pd, los, dt); else this.still(e, s, p, pa, pd, los, dt);
@@ -743,6 +766,14 @@ export class World {
       }
     }
     if (this.ebq?.length) { const l = this.ebq; this.ebq = []; this.emit('eb', l); }
+  }
+  dodge(e, dt) { // видит летящий в него снаряд и отскакивает вбок, но не чаще раза в три секунды
+    if ((e.dg = (e.dg ?? random() * 2) - dt) > 0 || EN[e.k].cost < 1.4 || e.frost > 0 || e.charge > 0) return;
+    for (const b of this.bullets) {
+      if (b.own === 2) continue; const dx = e.x - b.x, dy = e.y - b.y, d = hypot(dx, dy); if (d > 7 || d < 2) continue;
+      const v = hypot(b.vx, b.vy) || 1, c = (dx * b.vy - dy * b.vx) / v; if ((dx * b.vx + dy * b.vy) / v < 0 || abs(c) > e.r + 0.5) continue;
+      e.dg = 2.4 + random() * 1.4; const s = c > 0 ? -1 : 1, nx = (-b.vy / v) * -s, ny = (b.vx / v) * -s; if (!this.tileAt(e.x + nx * 2, e.y + ny * 2)) { e.vx += nx * 13; e.vy += ny * 13; } return;
+    }
   }
   crush(e) { for (let j = floor((e.y - e.r) / T); j <= floor((e.y + e.r) / T); j++) for (let i = floor((e.x - e.r) / T); i <= floor((e.x + e.r) / T); i++) { if (i < 0 || j < 0 || i >= W || j >= H) continue; const n = j * W + i, g = this.grid[n]; if (g === BRICK || g === BARREL) this.emit('tl', [n, 0]); else if (g === STEEL) { this.emit('tl', [n, 0]); } } }
 
@@ -783,7 +814,7 @@ export class World {
     // обычные стрелки
     turn(e.k === 'scout' ? 6 : 3.4);
     if (e.cd <= 0 && los && pd < s.range && abs(adiff(pa, e.t)) < 0.25) {
-      const lead = this.depth > 3 ? 0.5 : 0.2, tt = pd / s.bspd, a = atan2(p.y + p.vy * tt * lead - e.y, p.x + p.vx * tt * lead - e.x);
+      const lead = min(0.65, 0.3 + 0.03 * this.depth), tt = pd / s.bspd, a = atan2(p.y + p.vy * tt * lead - e.y, p.x + p.vx * tt * lead - e.x);
       if (e.k === 'heavy') { for (let i = -1; i <= 1; i++) this.eshoot(e, a + i * 0.2, { r: 0.45 }); e.cd = s.cd; } else if (e.k === 'scout') { this.eshoot(e, a + (random() - 0.5) * 0.15, { r: 0.24 }); e.cd = ++e.n % 3 ? 0.16 : s.cd; } else { this.eshoot(e, a); if (this.depth > 5 && ++e.n % 2) e.cd = 0.25; else e.cd = s.cd * (0.85 + random() * 0.3); }
       if (e.aff === 'ring') for (let i = 0; i < 8; i++) this.eshoot(e, a + (i / 8) * TAU + 0.39, { spd: 9, r: 0.28 });
       this.fxr('eshot', { x: r2(e.x + cos(e.t) * (e.r + 0.6)), y: r2(e.y + sin(e.t) * (e.r + 0.6)), a: r2(e.t), k: e.k });

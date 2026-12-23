@@ -16,10 +16,15 @@
 - `src/sim.js` мир без DOM. Каждый игрок сам хозяин своего танка и своих попаданий, хост хозяин врагов, стен и волн. Новое общее событие: `emit('тип', данные)` плюс ветка в `on()`.
 - `src/net.js` связь: знакомство через 3 публичных MQTT-брокера (данные зашифрованы кодом комнаты), дальше WebRTC напрямую, запасной путь через те же брокеры. Своего сервера нет.
 - `src/view.js` сцена three.js и оверлей, `src/models.js` модели из кода, `src/audio.js` синтез звука и музыки, `src/ui.js` экраны и HUD, `src/main.js` цикл, ввод, комната.
+- Толпа (`crowd` в sim.js): в начале забега врагов мало и каждый крепче и злее, к концу их много. Запчастей с редких врагов падает больше. `dodge()` отскок от снарядов.
+- Сохранение: `snapshot()`/`restore()` в sim.js, пишется на каждой развилке в `save.runs.solo|duo` (localStorage). Меняешь состав `run` или игрока: подними `v` и проверку `okRun` в main.js.
+- Полигон: `startRange()` в sim.js, `G.range()/endRange()` в main.js (мир комнаты ждёт в `G.home`). Нажатие на танк его не покупает, покупает только `buyTank`.
+- Скупщик: `sell()` в sim.js, экран `sellHtml` в ui.js. Продажа всегда дешевле покупки.
+- Мелкие детали танков игроков и потёртая краска: `src/detail.js`.
 - `docs/` это сборка, её раздаёт Pages. Руками не править: `npm run build`.
 - Менял формат сообщений между игроками: подними `PROTO` в data.js.
 
-Проверка: `npm run dev` (http://localhost:5190), `node test/bots.mjs 8 coop 0 0.7` (боты и баланс), `node test/e2e.mjs`, `node test/net.mjs`, `node test/look.mjs`, `node test/screens.mjs [phone]`, `node test/scenes.mjs zones|boss|goals|haz`, `node test/parade.mjs tanks|foes|bosses` (снимки в test/shots), `node test/all.mjs goals|muts|zones|aff solo|coop` (каждое задание, условие, зона, элита), `node test/phone.mjs` (телефон: касания, экраны, кооп с компом), `node test/skills.mjs` (каждое умение и снаряжение), `node test/shake.mjs` (тряска камеры). Боты повторяемы: `SEED=101 TANK=3 node test/bots.mjs ...`. Редкий «ЗАВИС» у ботов смотри по дампу: если враг «доехать можно», это дёргается бот, а не игра.
+Проверка: `npm run dev` (http://localhost:5190), `node test/bots.mjs 8 coop 0 0.7` (боты и баланс), `node test/e2e.mjs`, `node test/net.mjs`, `node test/look.mjs`, `node test/screens.mjs [phone]`, `node test/scenes.mjs zones|boss|goals|haz`, `node test/parade.mjs tanks|foes|bosses` (снимки в test/shots), `node test/all.mjs goals|muts|zones|aff solo|coop` (каждое задание, условие, зона, элита), `node test/phone.mjs` (телефон: касания, экраны, кооп с компом), `node test/skills.mjs` (каждое умение и снаряжение), `node test/shake.mjs` (тряска камеры), `node test/save.mjs` (сохранение и статистика), `node test/buy.mjs` (осмотр, полигон, покупка, скупщик), `node test/battle.mjs` (снимки боя и громкость выстрелов). Боты повторяемы: `SEED=101 TANK=3 node test/bots.mjs ...`. Редкий «ЗАВИС» у ботов смотри по дампу: если враг «доехать можно», это дёргается бот, а не игра.
 Выкат: `npm run build`, коммит, `git push`. Страница обновляется за минуту-две.
 
 Иконки: game-icons.net (CC BY 3.0). Шрифты Dela Gothic One и Golos Text (OFL).
