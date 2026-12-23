@@ -44,7 +44,7 @@ export class View {
     this.domeM = [0, 1, 2].map(() => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), new THREE.MeshBasicMaterial({ color: '#8fe8ff', transparent: true, opacity: 0.16, depthWrite: false })), w = new THREE.Mesh(new THREE.IcosahedronGeometry(1.002, 2), new THREE.MeshBasicMaterial({ color: '#dffaff', wireframe: true, transparent: true, opacity: 0.35 })); m.add(w); m.visible = false; this.world.add(m); return m; });
     this.point = new THREE.Group(); { const a = new THREE.Mesh(new THREE.RingGeometry(0.955, 1, 64).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd84a', transparent: true, depthWrite: false })), b = new THREE.Mesh(new THREE.CircleGeometry(0.955, 64).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd84a', transparent: true, opacity: 0.16, depthWrite: false })); this.point.add(a, b); this.point.position.y = 0.07; this.world.add(this.point); }
     this.under = [0, 1].map((i) => { const m = new THREE.Mesh(new THREE.RingGeometry(1.42, 1.62, 40).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: PCOL[i], transparent: true, opacity: 0.85, depthWrite: false })); m.position.y = 0.06; this.world.add(m); return m; });
-    this.tanks = new Map(); this.pt = [null, null]; this.drones = []; this.gt = new Map(); this.nums = []; this.pings = []; this.arcs = []; this.shake = 0; this.kick = new THREE.Vector2(); this.look = new THREE.Vector3(WW / 2, 0, HH / 2); this.zoom = 1; this.time = 0; this.gridV = -1; this.ray = new THREE.Raycaster(); this.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.95); this.quality = 2; this.hurtT = 0;
+    this.tanks = new Map(); this.pt = [null, null]; this.drones = []; this.gt = new Map(); this.nums = []; this.pings = []; this.arcs = []; this.shake = 0; this.kick = new THREE.Vector2(); this.look = new THREE.Vector3(WW / 2, 0, HH / 2); this.zoom = 1; this.time = 0; this.gridV = -1; this.ray = new THREE.Raycaster(); this.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.95); this.quality = 2; this.hurtT = 0; this.shakeK = 0.3;
     this.buildLobby(); addEventListener('resize', () => this.resize()); this.resize();
   }
   resize() { const w = innerWidth, h = innerHeight, pr = min(devicePixelRatio || 1, [0.75, 1, 1.5][this.quality]); this.r.setPixelRatio(pr); this.r.setSize(w, h, false); this.comp.setPixelRatio(pr); this.comp.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); const d = min(devicePixelRatio || 1, 2); this.ov.width = w * d; this.ov.height = h * d; this.g.setTransform(d, 0, 0, d, 0, 0); this.w = w; this.h = h; }
@@ -134,14 +134,14 @@ export class View {
     const big = r > 3.2, cols = k === 'salute' ? ['#ff5a8a', '#ffe05a', '#6af0ff', '#9aff7a'] : null;
     for (let i = 0; i < 6 + r * 4; i++) { const a = random() * TAU, d = random() * r * 0.55; this.add(this.hot, { x: x + cos(a) * d, y: 0.5 + random() * r * 0.4, z: y + sin(a) * d, vx: cos(a) * r * 2, vy: 1 + random() * r * 1.6, vz: sin(a) * r * 2, drag: 4, s0: r * (0.35 + random() * 0.4), s1: 0, life: 0.18 + random() * 0.26, c: cols ? cols[i % 4] : i % 3 ? '#ffb13b' : '#fff0b8', glow: 1.9, c1: cols ? cols[i % 4] : '#ff4a14', glow1: 1.1 }); }
     this.smoke(x, y, 0.6, 4 + r * 2, r * 0.55, this.zoneI === 1 ? '#8b98a6' : '#5b4c48'); this.sparks(x, y, 0.8, 6 + r * 3, 0, TAU, cols ? cols[floor(random() * 4)] : '#ffc05a', 10 + r * 4); this.ring(x, y, r * 1.15, '#fff2c8', 0.28); this.decal(this.sc, x, y, random() * 6, r * 1.7, r * 1.7);
-    const l = this.boomL[this.boomI++ % 3]; l.position.set(x, 2.2, y); l.u = r * 55; this.quake(big ? 0.75 : r * 0.13, x, y);
+    const l = this.boomL[this.boomI++ % 3]; l.position.set(x, 2.2, y); l.u = r * 55; if (big) this.quake(0.4, x, y);
   }
-  quake(k, x, y) { const d = x === undefined ? 0 : hypot(x - this.look.x, y - this.look.z); this.shake = min(1.3, this.shake + k * max(0, 1 - d / 36)); }
+  quake(k, x, y) { const d = x === undefined ? 0 : hypot(x - this.look.x, y - this.look.z); this.shake = max(this.shake, min(0.8, k) * max(0, 1 - d / 30)); } // толчки не складываются: берём самый сильный
   num(x, y, v, o = {}) { if (this.nums.length > 60) this.nums.shift(); this.nums.push({ x: x + (random() - 0.5) * (o.w || 1.2), y: y + (random() - 0.5) * (o.w || 0), h: 2, v, t: 0, ...o }); }
 
   fx(t, d, w) {
     switch (t) {
-      case 'shot': { const c = PCOL[d.i], p = this.pt[d.i]; if (p) p.recoil = 1; this.add(this.hot, { x: d.x, y: 1.05, z: d.y, vx: 0, vy: 0, vz: 0, s0: d.k === 'hammer' ? 1.5 : 0.8, s1: 0, life: 0.07, c: '#fff0b8', glow: 2.6 }); this.sparks(d.x, d.y, 1.05, d.k === 'hammer' || d.k === 'porcupine' ? 8 : 2, d.a, 0.7, c, 18); if (d.k === 'hammer' || d.k === 'porcupine') { this.smoke(d.x, d.y, 0.9, 3, 0.5, '#b9aea2', 1); if (d.i === w.me) { this.kick.set(-cos(d.a) * 0.5, -sin(d.a) * 0.5); this.quake(0.12); } } else if (d.i === w.me) this.kick.set(-cos(d.a) * 0.1, -sin(d.a) * 0.1); break; }
+      case 'shot': { const c = PCOL[d.i], p = this.pt[d.i]; if (p) p.recoil = 1; this.add(this.hot, { x: d.x, y: 1.05, z: d.y, vx: 0, vy: 0, vz: 0, s0: d.k === 'hammer' ? 1.5 : 0.8, s1: 0, life: 0.07, c: '#fff0b8', glow: 2.6 }); this.sparks(d.x, d.y, 1.05, d.k === 'hammer' || d.k === 'porcupine' ? 8 : 2, d.a, 0.7, c, 18); if (d.k === 'hammer' || d.k === 'porcupine') { this.smoke(d.x, d.y, 0.9, 3, 0.5, '#b9aea2', 1); if (d.i === w.me) { this.kick.set(-cos(d.a) * 0.5, -sin(d.a) * 0.5); } } else if (d.i === w.me) this.kick.set(-cos(d.a) * 0.1, -sin(d.a) * 0.1); break; }
       case 'eshot': this.add(this.hot, { x: d.x, y: 1, z: d.y, vx: 0, vy: 0, vz: 0, s0: d.k === 'boss' ? 3 : 1, s1: 0, life: 0.1, c: '#ff5a7a', glow: 2 }); break;
       case 'spark': this.sparks(d.x, d.y, 0.95, d.crit ? 9 : 4, d.a + PI, 2.2, d.crit ? '#ff6a3a' : '#ffe08a', d.crit ? 20 : 13); break;
       case 'ric': this.sparks(d.x, d.y, 0.95, 5, 0, TAU, d.s ? '#8fe0ff' : '#ffffff', 12); break;
@@ -186,9 +186,9 @@ export class View {
     // камера
     const ax = (ui.ax - fo.x) * 0.2, ay = (ui.ay - fo.y) * 0.2, al = hypot(ax, ay), am = al > 4 ? 4 / al : 1, k = min(1, 7 * dt);
     this.look.x += (min(WW - 8, max(8, fo.x + ax * am)) - this.look.x) * k; this.look.z += (min(HH - 5, max(6, fo.y + ay * am)) - this.look.z) * k;
-    this.shake = max(0, this.shake - dt * 1.9); this.kick.multiplyScalar(1 - min(1, 12 * dt)); const sh = this.shake * this.shake * 1.1, zz = this.zoom * (this.cam.aspect < 1.5 ? 1.15 : 1);
-    const cx = this.look.x + sin(tm * 71) * sh + this.kick.x, cz = this.look.z + cos(tm * 63) * sh + this.kick.y;
-    this.cam.position.set(cx, 27 * zz + sin(tm * 57) * sh * 0.5, cz + 17.5 * zz); this.cam.lookAt(cx, 0, cz + 0.8);
+    this.shake = max(0, this.shake - dt * 2.4); this.kick.multiplyScalar(1 - min(1, 12 * dt)); const sh = this.shake * this.shakeK * 0.55, zz = this.zoom * (this.cam.aspect < 1.5 ? 1.15 : 1);
+    const cx = this.look.x + sin(tm * 38) * sh + this.kick.x * this.shakeK, cz = this.look.z + cos(tm * 33) * sh + this.kick.y * this.shakeK;
+    this.cam.position.set(cx, 27 * zz + 0, cz + 17.5 * zz); this.cam.lookAt(cx, 0, cz + 0.8);
     this.sun.target.position.set(this.look.x, 0, this.look.z); this.sun.position.set(this.look.x - 18, 40, this.look.z + 16);
     if (this.dU) this.dU.t.value = tm;
     // игроки

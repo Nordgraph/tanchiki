@@ -5,13 +5,13 @@ import { PROTO, TANKS, PERKS, EN, OBJ, MUTS, UPS, RELICS, info } from './data.js
 import { initAudio, play, setMusic, setVol, vol } from './audio.js';
 import * as ui from './ui.js';
 
-const KEY = 'tanchiki', def = { name: '', tank: 'scout', open: ['scout', 'hammer'], tokens: 0, perks: {}, heat: 0, maxHeat: 0, best: 0, sfx: 0.7, mus: 0.45, q: 2 };
+const KEY = 'tanchiki', def = { name: '', tank: 'scout', open: ['scout', 'hammer'], tokens: 0, perks: {}, heat: 0, maxHeat: 0, best: 0, sfx: 0.7, mus: 0.45, q: 2, shake: 0.3 };
 let save; try { save = { ...def, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { save = { ...def }; }
 if (!TANKS[save.tank]) save.tank = 'scout'; vol.sfx = save.sfx; vol.mus = save.mus;
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 
 const view = new View(document.getElementById('gl'), document.getElementById('ov'));
-if (save.q !== 2) view.setQuality(save.q);
+if (save.q !== 2) view.setQuality(save.q); view.shakeK = save.shake;
 const inp = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, ability: false, dash: false }, keys = new Set(), M = { mx: innerWidth / 2, my: innerHeight / 2, ax: 0, ay: 0, mouse: true, menu: false };
 
 const G = {
@@ -55,6 +55,7 @@ const G = {
   leave() { this.net?.close(); this.net = null; this.world = null; this.guest = this.joined = false; M.menu = false; ui.closeModal(); document.body.classList.remove('play'); if (location.hash) history.replaceState(null, '', location.pathname + location.search); setMusic('menu'); this.refresh(); },
   closeMenu() { ui.closeModal(); M.menu = false; },
   setVol(k, v) { vol[k] = save[k] = v; setVol(); persist(); },
+  setShake(v) { save.shake = view.shakeK = v; persist(); },
   setQ(q) { save.q = q; persist(); view.setQuality(q); },
 };
 
