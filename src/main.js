@@ -1,0 +1,126 @@
+import { World } from './sim.js';
+import { View } from './view.js';
+import { Net, newCode } from './net.js';
+import { PROTO, TANKS, PERKS, EN, OBJ, MUTS, UPS, RELICS, info } from './data.js';
+import { initAudio, play, setMusic, setVol, vol } from './audio.js';
+import * as ui from './ui.js';
+
+const KEY = 'tanchiki', def = { name: '', tank: 'scout', open: ['scout', 'hammer'], tokens: 0, perks: {}, heat: 0, maxHeat: 0, best: 0, sfx: 0.7, mus: 0.45, q: 2 };
+let save; try { save = { ...def, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { save = { ...def }; }
+if (!TANKS[save.tank]) save.tank = 'scout'; vol.sfx = save.sfx; vol.mus = save.mus;
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
+
+const view = new View(document.getElementById('gl'), document.getElementById('ov'));
+if (save.q !== 2) view.setQuality(save.q);
+const inp = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, ability: false, dash: false }, keys = new Set(), M = { mx: innerWidth / 2, my: innerHeight / 2, ax: 0, ay: 0, mouse: true, menu: false };
+
+const G = {
+  save, view, net: null, world: null, guest: false, joined: false, netState: '', warn: '', S: null,
+  refresh() { if (!this.world || this.world.phase === 'lobby') { ui.menu(this); this.showTanks(); } },
+  showTanks() { const w = this.world, t = [null, null], me = w ? w.me : this.guest ? 1 : 0; t[me] = save.tank; if (w && w.ally.active) t[1 - me] = w.ally.tank; view.showLobby(true, t); },
+  setName(v) { save.name = v.trim().slice(0, 14); persist(); this.syncMe(); },
+  pickTank(k) { if (!save.open.includes(k)) { if (save.tokens < TANKS[k].cost) { play('no'); return ui.toast(`Нужно ${TANKS[k].cost} жетонов`, `У тебя ${save.tokens}. Их дают за каждый забег.`); } save.tokens -= TANKS[k].cost; save.open.push(k); play('card'); ui.toast(`${TANKS[k].name} твой!`); } save.tank = k; persist(); this.syncMe(); this.refresh(); },
+  setHeat(h) { save.heat = h; persist(); if (this.world) this.world.heat = h; this.net?.send('heat', h); this.refresh(); },
+  buyPerk(k) { const l = save.perks[k] || 0, c = PERKS[k].cost[l]; if (c === undefined || c > save.tokens) return false; save.tokens -= c; save.perks[k] = l + 1; persist(); this.syncMe(); return true; },
+  syncMe(s = true) { const w = this.world; if (!w) return; const p = w.my; if (w.phase !== 'lobby') return; Object.assign(p, { name: save.name || (w.me ? 'Кент' : 'Командир'), tank: save.tank, perks: save.perks }); w.recalc(p); if (s) w.sendBuild(); },
+  mkWorld(me, coop) { this.world = new World({ me, coop, send: (t, d) => this.net?.send(t, d, false), fx, ui: onUi }); this.world.heat = me ? 0 : save.heat; this.syncMe(false); window.game = this; },
+  link() { return location.href.split('#')[0] + '#' + this.code; },
+  solo() { initAudio(); this.mkWorld(0, false); this.world.startRun(save.heat); },
+  createRoom() { initAudio(); this.code = newCode(); this.guest = false; this.mkWorld(0, true); this.connect(); },
+  join() { initAudio(); this.joined = true; this.mkWorld(1, true); this.connect(); },
+  connect() {
+    this.warn = ''; this.netState = 'off';
+    this.net = new Net(this.code, !this.guest, {
+      state: (s) => { this.netState = s; if (s === 'p2p' && this.world.phase !== 'lobby') ui.toast('Связь напрямую'); this.refresh(); },
+      up: () => { const w = this.world; this.netState = ''; this.net.send('hello', { v: PROTO, name: w.my.name, tank: w.my.tank, perks: w.my.perks }); },
+      down: () => { const w = this.world; w.ally.active = false; if (w.phase !== 'lobby') { ui.toast('Связь пропала', this.guest ? 'Возвращаю в комнату…' : 'Напарник сможет зайти по той же ссылке'); if (w.host) { w.checkVotes(); w.checkReady(); } } else { this.warn = 'Напарник вышел.'; } this.refresh(); },
+      msg: (t, d) => this.msg(t, d),
+    }); this.refresh();
+  },
+  msg(t, d) {
+    const w = this.world, o = 1 - w.me;
+    if (t === 'p') return w.unpack(d, o); if (t === 'e') return w.unpackEnemies(d);
+    if (t === 'hello') {
+      if (d.v !== PROTO) { this.warn = 'Разные версии игры. Обновите страницу оба: Ctrl+F5.'; return this.refresh(); }
+      this.warn = ''; const a = w.ally, back = w.host && w.run && w.phase !== 'lobby'; a.active = true; if (!back) Object.assign(a, { name: d.name, tank: d.tank, perks: d.perks }); else a.name = d.name; w.recalc(a); if (w.host) { this.net.send('heat', w.heat); if (back) { a.x = a.tx = 5; a.y = a.ty = 22; a.state = 'ok'; this.net.send('sync', w.sync()); ui.toast(`${a.name} вернулся`); if (['loot', 'shop', 'event', 'rest'].includes(w.phase)) a.rdy = false; ui.rdy(this); } } play('ping'); return this.refresh();
+    }
+    if (t === 'heat') { w.heat = d; return this.refresh(); }
+    if (t === 'lobby') return this.toLobby();
+    if (t === 'sync') { w.ally.active = true; return w.applySync(d); }
+    w.on(t, d, o);
+  },
+  start() { if (this.net?.up && this.world.ally.active) { this.world.coop = true; this.world.startRun(save.heat); } },
+  again() { if (!this.net) return this.solo(); this.net.send('lobby', 1); this.toLobby(); },
+  toLobby() { const w = this.world; w.phase = 'lobby'; w.run = null; w.reset(); this.syncMe(); setMusic('menu'); ui.closeModal(); M.menu = false; document.body.classList.remove('play'); this.refresh(); },
+  leave() { this.net?.close(); this.net = null; this.world = null; this.guest = this.joined = false; M.menu = false; ui.closeModal(); document.body.classList.remove('play'); if (location.hash) history.replaceState(null, '', location.pathname + location.search); setMusic('menu'); this.refresh(); },
+  closeMenu() { ui.closeModal(); M.menu = false; },
+  setVol(k, v) { vol[k] = save[k] = v; setVol(); persist(); },
+  setQ(q) { save.q = q; persist(); view.setQuality(q); },
+};
+
+// ---------- события мира ----------
+function fx(t, d) {
+  const w = G.world; if (!w) return;
+  if (t === 'wave') { play('wave'); return ui.toast(d[0] === d[1] ? 'Последняя волна' : `Волна ${d[0]} из ${d[1]}`); }
+  if (hiddenRun) return;
+  view.fx(t, d, w); const at = d.x === undefined ? { v: 1, pan: 0 } : { v: Math.max(0, 1 - Math.hypot(d.x - w.my.x, d.y - w.my.y) / 42) ** 1.3, pan: Math.max(-0.8, Math.min(0.8, (d.x - w.my.x) / 30)) };
+  play(t === 'die' ? 'boom' : t, t === 'die' ? { r: d.r * (EN[d.k].boss ? 3 : 1.4) } : d, at);
+  if (t === 'down') { const p = w.players[d.i]; if (d.i !== w.me) ui.toast(`${p.name} подбит!`, 'Подъедь вплотную, чтобы поднять'); }
+  if (t === 'shieldup') ui.toast('Щит включён', 'Взорвите оба генератора');
+}
+function onUi(t, d) {
+  const w = G.world || this; if (!G.world) return;
+  if (t === 'phase') {
+    const f = d === 'fight'; document.body.classList.toggle('play', f || d === 'clear');
+    if (f) { view.build(w); ui.hudOn(G); G.S = null; const n = w.node, z = w.run.zone % 3; setMusic(n.obj === 'boss' ? 'boss' : 'fight', z); if (n.obj === 'boss') ui.toast(EN['boss' + z].n, '', true); else ui.toast(n.t === 'elite' ? 'Элита' : OBJ[n.obj].n, (n.mut ? `${MUTS[n.mut].n}. ${MUTS[n.mut].d}. ` : '') + OBJ[n.obj].d); if (n.obj === 'boss') play('roar'); M.ax = w.my.x + 8; M.ay = w.my.y; auto.t = auto.n = 0; } else if (d === 'clear') { play('win'); setMusic('map', w.run.zone % 3); } else {
+      ui.hudOff(); setMusic(d === 'over' ? 'menu' : 'map', w.run ? w.run.zone % 3 : 0);
+      if (d === 'map' || d === 'go') ui.map(G); else if (d === 'over') { play(w.result?.win ? 'win' : 'lose'); const r = w.run, n = r.zone * 5 + r.layer + (w.result?.win ? 1 : 0), tok = r.paid ? 0 : Math.round(2 + n * 1.6 + r.zone * 4 + (w.result?.win ? 12 : 0) + w.heat * 2); if (w.result?.win && !w.my.paid) { } save.tokens += tok; r.paid = true; const best = n > save.best; if (best) save.best = n; if (w.result?.win && w.heat >= save.maxHeat && save.maxHeat < 5) { save.maxHeat = w.heat + 1; ui.toast(`Открыта жара ${save.maxHeat}`); } persist(); ui.over(G, tok, best); } else if (d === 'lobby') G.refresh(); else ui.stage(G);
+    }
+  }
+  if (t === 'vote') ui.votes(G); if (t === 'rdy') ui.rdy(G);
+  if (t === 'allygot') { const i = info(d); if (i) ui.toast(`${w.ally.name}: ${i.n}`, RELICS[d] ? i.d : ''); }
+  if (t === 'build' && w.phase === 'lobby') G.refresh();
+  if (t === 'gift') ui.toast(`Напарник скинул ${d} шестерёнок`); if (t === 'tape') ui.toast('Изолента выдержала!');
+}
+
+// ---------- ввод ----------
+const CODE = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' };
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return; const w = G.world, f = w && (w.phase === 'fight' || w.phase === 'clear');
+  if (e.code === 'Escape') { if (M.menu) G.closeMenu(); else if (w && w.phase !== 'lobby') { M.menu = true; keys.clear(); inp.fire = false; ui.pause(G, vol); } return; }
+  if (CODE[e.code]) keys.add(CODE[e.code]); if (!f) return; if (e.code === 'Space') { inp.dash = true; e.preventDefault(); } if (e.code === 'KeyE') inp.ability = true; if (e.code === 'KeyQ') ping(); if (e.code.startsWith('Arrow') || e.code === 'Tab') e.preventDefault();
+});
+addEventListener('keyup', (e) => { if (CODE[e.code]) keys.delete(CODE[e.code]); if (e.code === 'KeyE') inp.ability = false; });
+addEventListener('blur', () => { keys.clear(); inp.fire = inp.ability = false; });
+addEventListener('pointermove', (e) => { M.mx = e.clientX; M.my = e.clientY; });
+const cv = document.getElementById('gl'), playing = () => G.world && (G.world.phase === 'fight' || G.world.phase === 'clear') && !M.menu;
+addEventListener('pointerdown', (e) => { if (!playing()) return; e.preventDefault(); document.activeElement?.blur?.(); if (e.button === 0) inp.fire = true; if (e.button === 2) inp.ability = true; if (e.button === 1) ping(); });
+addEventListener('mousedown', (e) => { if (e.button === 1 && playing()) e.preventDefault(); });
+addEventListener('pointerup', (e) => { if (e.button === 0) inp.fire = false; if (e.button === 2) inp.ability = false; }); addEventListener('contextmenu', (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
+let pingT = 0; function ping() { const n = performance.now(); if (n - pingT < 700) return; pingT = n; G.world.emit('ping', { i: G.world.me, x: Math.round(M.ax * 10) / 10, y: Math.round(M.ay * 10) / 10 }); play('ping'); }
+
+// ---------- цикл ----------
+let lastT = performance.now(), sp = 0, se = 0, hiddenRun = false; const auto = { t: 0, n: 0 };
+function sim(dt) {
+  const w = G.world; if (!w || w.phase === 'lobby') return;
+  if (!G.net && M.menu) return;
+  inp.mx = M.menu ? 0 : (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0); inp.my = M.menu ? 0 : (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0); inp.ax = M.ax; inp.ay = M.ay; if (G.bot) G.bot(w, inp);
+  w.update(Math.min(dt, 0.3), inp); inp.dash = false;
+  if (G.net?.up) { const k = G.net.mode === 'p2p' ? 1 : 2; if ((sp += dt) > 0.033 * k) { sp = 0; G.net.send('p', w.pack(), true); } if (w.host && w.phase === 'fight' && (se += dt) > 0.05 * k) { se = 0; G.net.send('e', w.packEnemies(), true); } }
+}
+function frame(now) {
+  requestAnimationFrame(frame); const dt = Math.min(0.1, Math.max(0.0001, (now - lastT) / 1000)); lastT = now; const w = G.world;
+  if (w && !view.inLobby) { const a = view.aim(M.mx, M.my); if (a) { M.ax = a[0]; M.ay = a[1]; } }
+  sim(dt); const W = G.world;
+  if (W && W.phase !== 'lobby' && W.run?.fights && W.gridV !== undefined && view.L && !view.inLobby) { view.frame(W, dt, M); ui.hudTick(G); } else { view.time += dt; if (!view.inLobby && (!W || W.phase === 'lobby')) G.showTanks(); view.g.clearRect(0, 0, view.w, view.h); if (view.inLobby) view.frameLobby(dt); }
+  // не тянет: сами упрощаем картинку
+  if (playing()) { auto.t += dt; auto.n++; if (auto.t > 5) { if (auto.n / auto.t < 38 && save.q > 0) { G.setQ(save.q - 1); ui.toast('Упростил картинку, чтобы не тормозило'); } auto.t = auto.n = 0; } }
+}
+// свёрнутая вкладка не должна вешать бой напарнику: браузер глушит кадры, поэтому тикаем из воркера
+const tk = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'], { type: 'text/javascript' })));
+tk.onmessage = () => { if (!document.hidden) { hiddenRun = false; return; } const n = performance.now(), dt = (n - lastT) / 1000; if (dt < 0.02) return; lastT = n; hiddenRun = true; if (G.net) sim(dt); };
+addEventListener('pagehide', () => G.net?.close());
+addEventListener('beforeunload', (e) => { if (G.world && !['lobby', 'over'].includes(G.world.phase)) e.preventDefault(); });
+
+if (location.hash.length > 6) { G.code = location.hash.slice(1).replace(/[^a-z0-9]/g, ''); G.guest = true; G.net = { up: false, mode: '', ping: 0, send() {}, close() {} }; }
+G.refresh(); document.fonts?.load("20px 'Dela Gothic One'", 'Башню').then(() => {}); window.game = G; requestAnimationFrame(frame);

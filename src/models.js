@@ -1,0 +1,79 @@
+// Игрушечные танки из кода: коробочки, цилиндры, скруглённые края. Всё смотрит вдоль +X.
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+const col = new THREE.Color();
+function fin(g, c, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, glow = 0) {
+  if (g.index) g = g.toNonIndexed(); g.deleteAttribute('uv'); g.deleteAttribute('uv1');
+  if (rx || ry || rz) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)));
+  g.translate(x, y, z); col.set(c); if (glow) col.multiplyScalar(glow);
+  const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = col.r; a[i * 3 + 1] = col.g; a[i * 3 + 2] = col.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.userData.glow = !!glow; return g;
+}
+const B = (w, h, d, c, x, y, z, o = {}) => fin(o.sharp ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 2, o.r ?? Math.min(w, h, d) * 0.22), c, x, y, z, o.rx, o.ry, o.rz, o.glow);
+const C = (r0, r1, h, c, x, y, z, o = {}) => fin(new THREE.CylinderGeometry(r0, r1, h, o.s || 18), c, x, y, z, o.rx, o.ry, o.rz, o.glow);
+const S = (r, c, x, y, z, o = {}) => fin(new THREE.SphereGeometry(r, 16, 10, 0, 7, 0, o.half ? Math.PI / 2 : Math.PI), c, x, y, z, 0, 0, 0, o.glow);
+// ствол вдоль +X
+const G = (r0, r1, l, c, x, y, z, o = {}) => C(r1, r0, l, c, x + l / 2, y, z, { rz: -Math.PI / 2, ...o });
+const merge = (l) => { const p = l.filter((g) => !g.userData.glow), g = l.filter((q) => q.userData.glow); return { p: p.length ? mergeGeometries(p) : null, g: g.length ? mergeGeometries(g) : null }; };
+
+const INK = '#2b2a30', RUB = '#37363d', STEEL = '#8d929c', CREAM = '#f3e6c8', LAMP = '#ffe9a8';
+function tracks(L, W, tw = 0.42, h = 0.62, c = RUB) {
+  const o = [];
+  for (const s of [-1, 1]) {
+    const z = s * (W / 2 - tw / 2); o.push(B(L, h, tw, c, 0, h / 2, z, { r: h * 0.42 }));
+    const n = Math.max(3, Math.round(L / 0.5)); for (let i = 0; i < n; i++) o.push(C(h * 0.3, h * 0.3, 0.06, STEEL, -L / 2 + (L / n) * (i + 0.5), h * 0.46, z + s * tw * 0.5, { rx: Math.PI / 2, s: 12 }));
+    const m = Math.round(L / 0.26); for (let i = 0; i < m; i++) o.push(B(0.1, 0.06, tw * 1.02, '#1f1e24', -L / 2 + 0.16 + ((L - 0.32) / (m - 1)) * i, h + 0.005, z, { sharp: 1 }));
+  }
+  return o;
+}
+const lamps = (x, y, w, c = LAMP) => [-1, 1].flatMap((s) => [C(0.12, 0.12, 0.1, INK, x, y, s * w, { rz: Math.PI / 2 }), C(0.09, 0.09, 0.12, c, x + 0.02, y, s * w, { rz: Math.PI / 2, glow: 2.2 })]);
+const shade = (c, k) => '#' + new THREE.Color(c).offsetHSL(0, 0, k).getHexString();
+
+const DEF = {
+  scout: (c) => ({ body: [...tracks(2.1, 1.7, 0.36, 0.52), B(1.9, 0.36, 1.06, c, 0, 0.62, 0), B(0.8, 0.3, 1.0, shade(c, -0.08), 0.75, 0.56, 0, { rz: -0.42 }), B(1.3, 0.1, 1.72, c, -0.1, 0.62, 0), B(0.18, 0.08, 1.5, CREAM, -1.0, 1.06, 0), B(0.1, 0.34, 0.1, INK, -0.98, 0.88, 0.5), B(0.1, 0.34, 0.1, INK, -0.98, 0.88, -0.5), B(0.62, 0.02, 0.2, CREAM, 0.2, 0.82, 0, { sharp: 1 }), ...lamps(1.02, 0.66, 0.42)],
+    turret: [C(0.44, 0.54, 0.34, c, 0, 0.17, 0), C(0.3, 0.36, 0.1, CREAM, -0.05, 0.38, 0), B(0.4, 0.22, 0.4, INK, 0.4, 0.17, 0), S(0.07, '#ff5a3c', -0.05, 0.46, 0, { glow: 1.6 })], barrel: [G(0.07, 0.07, 0.95, STEEL, 0.45, 0.2, 0.1), G(0.07, 0.07, 0.95, STEEL, 0.45, 0.2, -0.1), G(0.1, 0.1, 0.16, INK, 1.24, 0.2, 0.1), G(0.1, 0.1, 0.16, INK, 1.24, 0.2, -0.1)], ty: 0.8 }),
+  hammer: (c) => ({ body: [...tracks(2.4, 2.0, 0.52, 0.72), B(2.2, 0.5, 1.2, c, 0, 0.78, 0), B(0.5, 0.42, 1.9, shade(c, -0.1), 1.0, 0.8, 0, { rz: -0.3 }), B(2.0, 0.14, 2.04, c, -0.1, 0.82, 0), B(0.3, 0.3, 1.0, INK, -1.15, 0.9, 0), C(0.12, 0.12, 0.42, STEEL, -1.15, 1.15, 0.36), C(0.12, 0.12, 0.42, STEEL, -1.15, 1.15, -0.36), ...lamps(1.2, 0.98, 0.6)],
+    turret: [B(1.3, 0.58, 1.24, c, -0.05, 0.3, 0, { r: 0.16 }), B(0.5, 0.4, 1.0, shade(c, -0.1), 0.6, 0.28, 0), C(0.26, 0.3, 0.16, CREAM, -0.25, 0.66, 0.26), B(0.5, 0.05, 0.16, CREAM, -0.3, 0.6, -0.35, { sharp: 1 }), B(0.3, 0.36, 0.9, INK, -0.82, 0.3, 0)], barrel: [G(0.2, 0.16, 1.1, STEEL, 0.7, 0.3, 0), G(0.27, 0.27, 0.36, INK, 1.65, 0.3, 0), G(0.24, 0.24, 0.12, c, 1.05, 0.3, 0)], ty: 1.0 }),
+  engineer: (c) => ({ body: [...tracks(2.2, 1.85, 0.42, 0.62), B(2.0, 0.42, 1.12, c, 0, 0.7, 0), B(0.6, 0.34, 1.1, shade(c, -0.08), 0.88, 0.66, 0, { rz: -0.35 }), B(1.7, 0.1, 1.86, c, 0, 0.71, 0), B(0.55, 0.36, 0.66, CREAM, -0.85, 1.04, 0), B(0.57, 0.08, 0.68, INK, -0.85, 1.1, 0), B(0.22, 0.24, 0.5, '#d8463a', 0.1, 0.86, 0.68), C(0.14, 0.14, 0.4, STEEL, -0.3, 0.9, -0.7, { rz: Math.PI / 2 }), ...lamps(1.08, 0.78, 0.44)],
+    turret: [C(0.52, 0.62, 0.42, c, 0, 0.21, 0, { s: 8 }), S(0.3, CREAM, -0.05, 0.42, 0, { half: 1 }), C(0.02, 0.02, 0.8, INK, -0.36, 0.8, 0.3, { s: 6 }), S(0.06, '#7dfff0', -0.36, 1.22, 0.3, { glow: 2 }), B(0.26, 0.26, 0.42, INK, 0.5, 0.22, 0)], barrel: [G(0.11, 0.1, 1.05, STEEL, 0.5, 0.22, 0), G(0.15, 0.15, 0.22, INK, 1.4, 0.22, 0)], ty: 0.9 }),
+  porcupine: (c) => ({ body: [...tracks(2.2, 1.9, 0.44, 0.6), B(2.0, 0.42, 1.14, c, 0, 0.68, 0), B(1.8, 0.1, 1.92, c, 0, 0.7, 0), ...[-0.7, -0.25, 0.2, 0.65].flatMap((x) => [-1, 1].map((s) => C(0, 0.11, 0.36, CREAM, x, 0.82, s * 0.84, { rx: s * 0.7, s: 8 }))), B(0.3, 0.5, 1.5, INK, 1.08, 0.6, 0, { rz: -0.25 }), ...lamps(1.12, 0.92, 0.5)],
+    turret: [B(1.0, 0.44, 0.9, c, 0, 0.24, 0, { r: 0.14 }), ...[-1, 1].flatMap((s) => [B(0.9, 0.42, 0.36, INK, -0.05, 0.42, s * 0.62), ...[0, 1].flatMap((i) => [0, 1].map((j) => C(0.08, 0.08, 0.05, '#ff7a4a', 0.41, 0.33 + j * 0.18, s * 0.62 + (i - 0.5) * 0.17, { rz: Math.PI / 2, s: 10, glow: 1.3 })))]), C(0.2, 0.24, 0.12, CREAM, -0.15, 0.5, 0)], barrel: [G(0.16, 0.24, 0.8, STEEL, 0.45, 0.24, 0), G(0.27, 0.29, 0.16, INK, 1.2, 0.24, 0)], ty: 0.88 }),
+  // враги: тёмный металл и один ядовитый акцент на каждый вид
+  e_scout: () => ({ body: [...tracks(1.6, 1.4, 0.3, 0.44), B(1.4, 0.34, 0.86, '#f0c330', 0, 0.54, 0), B(0.5, 0.26, 0.84, '#b98d16', 0.6, 0.5, 0, { rz: -0.4 }), ...lamps(0.82, 0.58, 0.3, '#ff3b4e')], turret: [C(0.32, 0.4, 0.3, INK, 0, 0.15, 0, { s: 8 }), S(0.09, '#ff3b4e', 0.2, 0.3, 0, { glow: 2 })], barrel: [G(0.06, 0.06, 0.8, STEEL, 0.3, 0.16, 0)], ty: 0.68 }),
+  e_grunt: () => ({ body: [...tracks(2.0, 1.7, 0.4, 0.56), B(1.8, 0.4, 1.0, '#5b6274', 0, 0.66, 0), B(1.5, 0.1, 1.72, '#454b5b', 0, 0.68, 0), B(0.3, 0.2, 0.7, INK, -0.9, 0.86, 0), ...lamps(0.98, 0.72, 0.4, '#ffd23b')], turret: [C(0.48, 0.58, 0.4, '#b01f3c', 0, 0.2, 0, { s: 6 }), C(0.2, 0.22, 0.12, INK, -0.1, 0.44, 0)], barrel: [G(0.1, 0.1, 0.95, STEEL, 0.45, 0.2, 0), G(0.14, 0.14, 0.18, INK, 1.25, 0.2, 0)], ty: 0.85 }),
+  e_bomber: () => ({ body: [...tracks(1.5, 1.5, 0.34, 0.5, '#2a2320'), B(1.2, 0.3, 0.8, '#3a3236', 0, 0.5, 0)], turret: [S(0.58, '#26242c', 0, 0.34, 0), C(0.16, 0.18, 0.2, STEEL, 0, 0.92, 0), S(0.13, '#ff5a1f', 0, 1.08, 0, { glow: 3 }), ...[0, 1, 2, 3].map((i) => B(0.1, 0.5, 0.5, '#ff8a1f', Math.cos(i * 1.57) * 0.55, 0.34, Math.sin(i * 1.57) * 0.55, { ry: -i * 1.57, r: 0.04 }))], barrel: [], ty: 0.62 }),
+  e_heavy: () => ({ body: [...tracks(2.7, 2.35, 0.6, 0.84), B(2.5, 0.6, 1.4, '#5b6a4a', 0, 0.9, 0), B(0.6, 0.5, 2.3, '#424e35', 1.1, 0.86, 0, { rz: -0.35 }), B(2.2, 0.14, 2.36, '#424e35', -0.1, 0.95, 0), ...lamps(1.36, 1.0, 0.8, '#ffb13b')], turret: [B(1.5, 0.66, 1.5, '#5b6a4a', -0.05, 0.34, 0, { r: 0.2 }), C(0.28, 0.34, 0.2, INK, -0.3, 0.76, 0.3), B(0.36, 0.4, 1.3, INK, -0.85, 0.36, 0)], barrel: [-0.4, 0, 0.4].flatMap((z) => [G(0.13, 0.12, 1.0, STEEL, 0.65, 0.34, z), G(0.18, 0.18, 0.22, INK, 1.5, 0.34, z)]), ty: 1.2 }),
+  e_sniper: () => ({ body: [...tracks(2.2, 1.5, 0.34, 0.5), B(1.9, 0.32, 0.9, '#7a4fd0', 0, 0.58, 0), B(0.7, 0.24, 1.5, '#553399', -0.6, 0.64, 0)], turret: [B(0.9, 0.36, 0.62, '#7a4fd0', -0.1, 0.2, 0), C(0.16, 0.16, 0.5, INK, 0.05, 0.48, 0, { rz: Math.PI / 2 }), C(0.12, 0.12, 0.06, '#ff2f6a', 0.32, 0.48, 0, { rz: Math.PI / 2, glow: 2.6 })], barrel: [G(0.075, 0.06, 1.9, STEEL, 0.3, 0.2, 0), G(0.13, 0.13, 0.24, INK, 2.1, 0.2, 0)], ty: 0.76 }),
+  e_mortar: () => ({ body: [...tracks(2.0, 1.85, 0.44, 0.6), B(1.9, 0.46, 1.1, '#a8783c', 0, 0.7, 0), B(0.5, 0.5, 1.3, '#7d5627', -0.8, 0.95, 0), ...[-0.4, 0, 0.4].map((z) => S(0.17, INK, -0.8, 1.26, z))], turret: [C(0.56, 0.66, 0.3, '#7d5627', 0, 0.15, 0), C(0.36, 0.44, 1.0, INK, 0.16, 0.66, 0, { rz: -0.5 }), C(0.4, 0.4, 0.16, '#a8783c', 0.4, 1.08, 0, { rz: -0.5 }), C(0.27, 0.27, 0.04, '#ff7a1f', 0.44, 1.16, 0, { rz: -0.5, glow: 1.8 })], barrel: [], ty: 0.92 }),
+  e_shield: () => ({ body: [...tracks(2.0, 1.9, 0.44, 0.6), B(1.7, 0.42, 1.1, '#2f7fae', 0, 0.68, 0), B(0.24, 1.35, 2.5, '#4aa7d8', 1.12, 0.85, 0, { r: 0.1 }), B(0.1, 0.24, 2.0, CREAM, 1.24, 1.1, 0), B(0.24, 1.2, 0.66, '#4aa7d8', 0.98, 0.8, 1.36, { ry: 0.7 }), B(0.24, 1.2, 0.66, '#4aa7d8', 0.98, 0.8, -1.36, { ry: -0.7 })], turret: [C(0.42, 0.5, 0.42, '#255f82', 0, 0.3, 0, { s: 8 }), S(0.08, '#ffdf5a', -0.05, 0.56, 0, { glow: 2 })], barrel: [G(0.1, 0.1, 1.2, STEEL, 0.35, 0.68, 0)], ty: 0.88 }),
+  e_medic: () => ({ body: [...tracks(1.9, 1.7, 0.4, 0.54), B(1.8, 0.6, 1.1, '#e8e4da', -0.05, 0.76, 0), B(0.5, 0.03, 0.16, '#3fd46a', -0.2, 1.08, 0, { sharp: 1, glow: 1.4 }), B(0.16, 0.03, 0.5, '#3fd46a', -0.2, 1.08, 0, { sharp: 1, glow: 1.4 }), ...lamps(0.94, 0.7, 0.4, '#6dff9a')], turret: [C(0.2, 0.3, 0.4, INK, 0.3, 0.2, 0), C(0.42, 0.42, 0.08, '#3fd46a', 0.3, 0.5, 0, { glow: 1.3 }), C(0.26, 0.26, 0.1, '#e8e4da', 0.3, 0.56, 0)], barrel: [], ty: 1.02 }),
+  e_miner: () => ({ body: [...tracks(1.9, 1.7, 0.42, 0.56), B(1.7, 0.4, 1.0, '#c26a9a', 0, 0.66, 0), B(0.7, 0.46, 1.3, INK, -0.85, 0.8, 0), ...[-0.4, 0, 0.4].map((z) => C(0.18, 0.2, 0.1, '#ff5a7a', -0.85, 1.07, z, { glow: 1.1 })), C(0, 0.34, 0.8, STEEL, 1.2, 0.6, 0, { rz: -Math.PI / 2, s: 10 })], turret: [B(0.7, 0.34, 0.7, '#8e4470', 0.2, 0.18, 0)], barrel: [], ty: 0.86 }),
+  e_tower: () => ({ body: [C(1.2, 1.4, 0.6, '#5a5660', 0, 0.3, 0, { s: 8 }), C(0.95, 1.05, 0.3, '#c9402f', 0, 0.72, 0, { s: 8 })], turret: [C(0.6, 0.75, 0.5, INK, 0, 0.25, 0, { s: 10 }), ...[...Array(5)].map((_, i) => G(0.11, 0.11, 0.8, STEEL, 0.4, 0.26, 0).rotateY((i / 5) * Math.PI * 2)), S(0.24, '#ff4a3c', 0, 0.55, 0, { glow: 2 })], barrel: [], ty: 0.9 }),
+  e_nest: () => ({ body: [B(3.2, 1.0, 3.0, '#5a5660', 0, 0.5, 0), B(2.6, 0.7, 2.4, '#c9402f', 0, 1.3, 0), B(0.2, 0.9, 1.5, '#ffb13b', 1.62, 0.5, 0, { glow: 1.1, r: 0.04 }), C(0.24, 0.32, 1.6, INK, -0.9, 2.1, 0.7), C(0.24, 0.32, 1.3, INK, -0.9, 1.9, -0.7), ...[-0.8, 0, 0.8].map((z) => B(1.6, 0.06, 0.24, CREAM, 0.2, 1.68, z, { sharp: 1 }))], turret: [C(0.5, 0.5, 0.2, STEEL, 0, 0, 0, { s: 8 }), B(1.2, 0.14, 0.2, INK, 0, 0.12, 0), B(0.2, 0.14, 1.2, INK, 0, 0.12, 0)], barrel: [], ty: 1.75 }),
+  e_gen: () => ({ body: [C(1.15, 1.35, 0.5, INK, 0, 0.25, 0, { s: 8 }), C(0.5, 0.7, 1.4, STEEL, 0, 1.1, 0)], turret: [fin(new THREE.TorusGeometry(0.8, 0.14, 8, 22), '#5ad7ff', 0, 0, 0, Math.PI / 2, 0, 0, 1.8), S(0.4, '#c5f3ff', 0, 0.6, 0, { glow: 2.2 }), B(1.9, 0.1, 0.16, CREAM, 0, 0, 0)], barrel: [], ty: 1.3 }),
+  e_boss0: () => ({ body: [...tracks(5.0, 4.4, 1.0, 1.5), B(4.4, 1.1, 2.6, '#d9a11c', -0.1, 1.5, 0), B(3.4, 0.22, 4.5, '#a87508', -0.4, 1.62, 0), B(1.4, 1.2, 2.4, '#8f2f1f', -1.6, 2.3, 0), C(0.26, 0.3, 1.5, INK, -1.8, 3.2, 0.7), C(0.26, 0.3, 1.5, INK, -1.8, 3.2, -0.7), C(0.8, 0.8, 5.2, '#8f2f1f', 2.9, 0.95, 0, { rx: Math.PI / 2, s: 12 }), ...[...Array(24)].map((_, i) => { const a = (i % 4) * 1.57 + (i >> 2) * 0.5; return C(0, 0.18, 0.6, CREAM, 2.9 + Math.cos(a) * 1.0, 0.95 + Math.sin(a) * 1.0, -2.3 + (i >> 2) * 0.92, { rz: a - Math.PI / 2, s: 6 }); }), ...lamps(2.1, 1.9, 1.0, '#ff4a3c')], turret: [C(1.05, 1.25, 0.8, '#d9a11c', 0, 0.4, 0, { s: 8 }), C(0.4, 0.5, 0.3, INK, -0.3, 0.95, 0), S(0.22, '#ff4a3c', 0.5, 0.85, 0, { glow: 2.4 })], barrel: [G(0.24, 0.2, 1.9, STEEL, 0.9, 0.45, 0.4), G(0.24, 0.2, 1.9, STEEL, 0.9, 0.45, -0.4), G(0.32, 0.32, 0.4, INK, 2.5, 0.45, 0.4), G(0.32, 0.32, 0.4, INK, 2.5, 0.45, -0.4)], ty: 2.05 }),
+  e_boss1: () => ({ body: [...tracks(5.6, 4.8, 1.1, 1.5, '#2c3440'), B(5.0, 1.3, 3.0, '#3f6f9a', -0.2, 1.6, 0), B(3.8, 0.24, 4.9, '#dfeaf2', -0.5, 1.7, 0), B(0.5, 1.8, 3.4, '#dfeaf2', 2.9, 1.0, 1.3, { ry: 0.7 }), B(0.5, 1.8, 3.4, '#dfeaf2', 2.9, 1.0, -1.3, { ry: -0.7 }), B(1.6, 1.0, 2.4, '#dfeaf2', -1.8, 2.6, 0), B(0.1, 0.36, 2.0, '#8fe8ff', -0.98, 2.8, 0, { glow: 1.8, r: 0.03 }), C(0.4, 0.45, 1.3, '#d8463a', -2.2, 3.5, 0), ...lamps(2.4, 2.3, 1.1, '#8fe8ff')], turret: [B(2.2, 0.9, 2.2, '#3f6f9a', 0, 0.45, 0, { r: 0.3 }), S(0.5, '#8fe8ff', 0, 1.0, 0, { half: 1, glow: 1.8 })], barrel: [G(0.42, 0.34, 1.8, STEEL, 1.0, 0.45, 0), G(0.55, 0.55, 0.5, INK, 2.6, 0.45, 0), G(0.3, 0.3, 0.06, '#8fe8ff', 3.08, 0.45, 0, { glow: 2.4 })], ty: 2.3 }),
+  e_boss2: () => ({ body: [...tracks(6.4, 5.6, 1.4, 1.8), B(5.8, 1.5, 3.4, '#8c1f2b', -0.1, 1.9, 0), B(4.6, 0.3, 5.7, '#5e1019', -0.3, 2.05, 0), B(0.9, 1.3, 5.2, '#3a3038', 2.8, 1.5, 0, { rz: -0.4 }), ...[-1, 1].flatMap((s) => [C(0.7, 0.85, 0.7, '#3a3038', 1.4, 2.5, s * 2.1, { s: 8 }), G(0.18, 0.16, 1.4, STEEL, 1.9, 2.6, s * 2.1), C(0.7, 0.85, 0.7, '#3a3038', -1.6, 2.5, s * 2.1, { s: 8 }), C(0.3, 0.36, 1.6, INK, -2.7, 3.0, s * 1.0)]), B(3.0, 0.05, 0.5, '#f2b53a', -0.3, 2.68, 0, { sharp: 1 }), ...lamps(3.1, 2.4, 1.6, '#ff3b2e')], turret: [C(1.5, 1.8, 1.2, '#8c1f2b', 0, 0.6, 0, { s: 8 }), C(1.0, 1.2, 0.5, '#f2b53a', -0.1, 1.4, 0, { s: 8 }), ...[...Array(5)].map((_, i) => C(0, 0.2, 0.6, '#f2b53a', -0.1 + Math.cos(i * 1.257) * 0.8, 1.9, Math.sin(i * 1.257) * 0.8, { s: 6 })), S(0.4, '#ff3b2e', -0.1, 1.75, 0, { glow: 2.6 })], barrel: [G(0.42, 0.34, 2.6, STEEL, 1.3, 0.65, 0.62), G(0.42, 0.34, 2.6, STEEL, 1.3, 0.65, -0.62), G(0.55, 0.55, 0.6, INK, 3.6, 0.65, 0.62), G(0.55, 0.55, 0.6, INK, 3.6, 0.65, -0.62)], ty: 2.7 }),
+  gturret: (c) => ({ body: [C(0.75, 0.95, 0.24, INK, 0, 0.12, 0, { s: 6 }), C(0.24, 0.34, 0.6, STEEL, 0, 0.5, 0)], turret: [B(0.8, 0.44, 0.7, c, 0, 0.2, 0), B(0.3, 0.1, 0.72, CREAM, -0.1, 0.42, 0)], barrel: [G(0.07, 0.07, 0.8, STEEL, 0.35, 0.2, 0.16), G(0.07, 0.07, 0.8, STEEL, 0.35, 0.2, -0.16)], ty: 0.78 }),
+  drone: (c) => ({ body: [B(0.42, 0.18, 0.42, c, 0, 0, 0), S(0.1, '#c5fff6', 0.18, -0.02, 0, { glow: 2 }), ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => C(0.2, 0.2, 0.04, INK, a * 0.3, 0.1, b * 0.3))], turret: [], barrel: [], ty: 0 }),
+};
+const cache = {};
+export function geo(k, c = '') { return (cache[k + c] ||= (() => { const d = DEF[k](c); return { body: merge(d.body), turret: d.turret.length ? merge(d.turret) : null, barrel: d.barrel.length ? merge(d.barrel) : null, ty: d.ty }; })()); }
+
+const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.08 });
+export const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+// собранный танк: root (корпус) + tur (башня) + bar (ствол, откатывается)
+export class Tank {
+  constructor(kind, color = '', scale = 1) {
+    const g = geo(kind, color); this.mat = paint.clone(); this.root = new THREE.Group(); this.hull = new THREE.Group(); this.tur = new THREE.Group(); this.bar = new THREE.Group();
+    const add = (to, m) => { if (!m) return; if (m.p) { const q = new THREE.Mesh(m.p, this.mat); q.castShadow = q.receiveShadow = true; to.add(q); } if (m.g) to.add(new THREE.Mesh(m.g, glowMat)); };
+    add(this.hull, g.body); add(this.tur, g.turret); add(this.bar, g.barrel); this.tur.position.y = g.ty; this.tur.add(this.bar); this.root.add(this.hull, this.tur); this.root.scale.setScalar(scale); this.scale = scale; this.recoil = 0; this.tilt = 0;
+  }
+  // y игры = z сцены
+  pose(x, y, a, t, h = 0) { this.root.position.set(x, h, y); this.hull.rotation.y = -a; this.tur.rotation.y = -t; this.bar.position.x = -this.recoil * 0.35; }
+  tint(hex, k) { this.mat.emissive.set(hex); this.mat.emissiveIntensity = k; }
+  dispose() { this.root.removeFromParent(); this.mat.dispose(); }
+}
+export { fin, B, C, S, merge };

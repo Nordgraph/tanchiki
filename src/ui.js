@@ -1,0 +1,164 @@
+// Экраны и HUD. Рисует DOM, решения отдаёт в game (main.js) и в мир.
+import { TANKS, UPS, RELICS, CURSES, RARITY, PERKS, EN, OBJ, MUTS, NODES, ZONES, EVENTS, PCOL, rollCards, rollRelic, info } from './data.js';
+import icons from './icons.gen.js';
+import { play } from './audio.js';
+
+const $ = (s) => document.querySelector(s), scr = $('#screen'), hud = $('#hud'), modal = $('#modal');
+export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const ico = (n) => `<svg class="i" viewBox="0 0 512 512" aria-hidden="true">${icons[n] || ''}</svg>`;
+const plural = (n, a, b, c) => { n = Math.abs(Math.round(n)); const d = n % 10, h = n % 100; return d === 1 && h !== 11 ? a : d > 1 && d < 5 && (h < 12 || h > 14) ? b : c; };
+const ABI = { scout: 'fire-dash', hammer: 'base-dome', engineer: 'turret', porcupine: 'missile-swarm' };
+const cls = (id) => (RELICS[id] ? 'rr' : CURSES[id] ? 'rc' : 'r' + UPS[id].r);
+const act = (el, f) => el && (el.onclick = (e) => { play('ui'); f(e); });
+const all = (s, f, r = scr) => r.querySelectorAll(s).forEach((el) => (el.onclick = () => f(el.dataset.v, el)));
+
+export function toast(t, sub = '', big = false) { const d = document.createElement('div'); d.className = 'toast' + (big ? ' big' : ''); d.textContent = t; if (sub) { const s = document.createElement('small'); s.textContent = sub; d.append(s); } $('#toasts').append(d); setTimeout(() => d.remove(), 2600); while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove(); }
+const chips = (b) => `<div class="build">${Object.keys(b).filter((k) => info(k)).sort((a, c) => cls(c).localeCompare(cls(a))).map((k) => `<span class="chip ${cls(k)}" title="${info(k).n}: ${info(k).d}">${ico(info(k).i)}${b[k] > 1 ? `<u>${b[k]}</u>` : ''}</span>`).join('')}</div>`;
+const card = (id, b, ft = '', dis = false) => `<button class="card ${cls(id)}" data-v="${id}" ${dis ? 'disabled' : ''}><span class="pic">${ico(info(id).i)}</span><b>${info(id).n}</b><span class="d">${info(id).d}</span><span class="ft"><span>${RELICS[id] ? 'Реликвия' : CURSES[id] ? 'Проклятие' : RARITY[UPS[id].r]}${b[id] ? ` · есть ${b[id]}` : ''}</span><span>${ft}</span></span></button>`;
+
+// ---------- меню ----------
+export function menu(G) {
+  hud.hidden = true; const s = G.save, t = TANKS[s.tank], w = G.world, inRoom = !!G.net, host = !G.guest, al = w?.ally, on = inRoom && G.net.up;
+  const max = { hp: 150, speed: 11.5, dps: 82 }, bar = (n, v) => `<span>${n}<i style="--w:${Math.round(v * 100)}%"></i></span>`;
+  const foc = document.activeElement?.id;
+  scr.innerHTML = `<div class="menu"><h1>Башню<br><span>сорвало</span></h1>
+  <div class="panel">
+    <label class="f">Позывной <input type="text" id="nm" maxlength="14" autocomplete="off" spellcheck="false" value="${esc(s.name)}"></label>
+    <div class="tanks">${Object.keys(TANKS).map((k) => `<button data-v="${k}" aria-pressed="${k === s.tank}">${TANKS[k].name}<small>${s.open.includes(k) ? TANKS[k].abName : TANKS[k].cost + ' жетонов'}</small></button>`).join('')}</div>
+    <div class="tdesc"><p>${t.txt}</p><p><b>${t.abName}.</b> ${t.ab}</p></div>
+    <div class="stats">${bar('Прочность', t.hp / max.hp)}${bar('Скорость', t.speed / max.speed)}${bar('Урон', (t.dmg * t.rate * t.pellets * (t.boom ? 1.25 : 1)) / max.dps)}</div>
+  </div>
+  <div class="panel">${inRoom ? room(G, host, on, al) : `<div class="row"><button class="btn main" id="mk">Играть с кентом</button><button class="btn" id="solo">Одному</button><button class="btn" id="hang">Ангар: ${s.tokens} ${plural(s.tokens, 'жетон', 'жетона', 'жетонов')}</button></div>${heat(G)}`}</div>
+  </div>`;
+  const nm = $('#nm'); nm.oninput = () => { G.setName(nm.value); }; if (foc === 'nm') { nm.focus(); nm.setSelectionRange(99, 99); }
+  all('.tanks button', (k) => { play('ui'); G.pickTank(k); });
+  act($('#mk'), () => G.createRoom()); act($('#solo'), () => G.solo()); act($('#hang'), () => hangar(G)); act($('#hang2'), () => hangar(G)); act($('#go'), () => G.start()); act($('#leave'), () => G.leave()); act($('#join'), () => G.join());
+  act($('#cp'), async () => { try { await navigator.clipboard.writeText(G.link()); $('#cp').textContent = 'Скопировано'; } catch { $('#ln').select(); } });
+  scr.querySelectorAll('.heat button').forEach((b) => act(b, () => G.setHeat(+b.dataset.v)));
+}
+function heat(G) { const m = G.save.maxHeat; return `<div class="row heat"><b>Жара</b>${[0, 1, 2, 3, 4, 5].map((i) => `<button data-v="${i}" aria-pressed="${G.save.heat === i}" ${i > m ? 'disabled' : ''}>${i}</button>`).join('')}<span class="note">${m < 5 ? 'Выше откроется после победы' : 'Всё открыто'}</span></div>`; }
+function room(G, host, on, al) {
+  if (G.guest && !G.joined) return `<h3>Тебя зовут в бой</h3><p>Впиши позывной, выбери танк и заезжай.</p><div class="row"><button class="btn main" id="join">Заехать</button><button class="btn" id="hang2">Ангар</button></div>`;
+  const wait = { full: 'В комнате уже двое. Если это ты перезашёл, подожди пару секунд.', off: 'Ищу связь с комнатой…' }[G.netState] || (host ? 'Жду напарника. Скинь ему ссылку.' : 'Стучусь в комнату…');
+  return `${host ? `<div class="link"><input type="text" id="ln" readonly value="${esc(G.link())}" aria-label="Ссылка на комнату"><button class="btn" id="cp">Скопировать</button></div>` : ''}
+  <div class="row"><span class="dot" style="--c:${on ? PCOL[1 - G.world.me] : '#bbb'}"></span><b>${on ? esc(al.name) + (al.active ? ' на месте' : '') : wait}</b>${on ? `<span class="note">${G.net.mode === 'p2p' ? 'напрямую' : 'через ретранслятор'}, ${G.net.ping} мс</span>` : ''}</div>
+  ${host ? heat(G) : `<p class="note">Забег запускает ${on ? esc(al.name) : 'хозяин комнаты'}. Жара: ${G.world.heat}</p>`}
+  <div class="row">${host ? `<button class="btn main" id="go" ${on ? '' : 'disabled'}>Поехали</button>` : ''}<button class="btn" id="hang2">Ангар: ${G.save.tokens}</button><button class="btn" id="leave">Выйти</button></div>${G.warn ? `<p class="note bad">${esc(G.warn)}</p>` : ''}`;
+}
+
+export function hangar(G) {
+  const s = G.save; modal.hidden = false;
+  modal.innerHTML = `<div class="panel"><h2>Ангар</h2><p>Жетоны дают за каждый забег, даже проигранный. Сейчас у тебя <b>${s.tokens}</b>.</p><div class="perks">${Object.entries(PERKS).map(([k, p]) => { const l = s.perks[k] || 0, c = p.cost[l]; return `<div class="perk"><span class="chip rr">${ico(p.i)}</span><div><b>${p.n}</b> <span class="pips">${'●'.repeat(l)}${'○'.repeat(p.max - l)}</span><small>${p.d}</small></div><button class="btn sm" data-v="${k}" ${c === undefined || c > s.tokens ? 'disabled' : ''}>${c === undefined ? 'Готово' : c}</button></div>`; }).join('')}</div><button class="btn main" id="cl">Закрыть</button></div>`;
+  all('.perk button', (k) => { if (G.buyPerk(k)) play('card'); hangar(G); }, modal); act($('#cl'), () => { modal.hidden = true; G.refresh(); }); $('#cl').focus();
+}
+export function pause(G, vol) {
+  modal.hidden = false; const run = G.world?.run && G.world.phase !== 'lobby';
+  modal.innerHTML = `<div class="panel"><h2>${G.net ? 'Меню' : 'Пауза'}</h2>${G.net && run ? '<p class="note">Бой идёт дальше: напарник ведь не на паузе.</p>' : ''}<div class="set"><span>Звук</span><input type="range" id="v1" min="0" max="1" step=".05" value="${vol.sfx}" aria-label="Громкость звуков"><span>Музыка</span><input type="range" id="v2" min="0" max="1" step=".05" value="${vol.mus}" aria-label="Громкость музыки"><span>Картинка</span><div class="row">${['Проще', 'Средне', 'Красиво'].map((n, i) => `<button class="btn sm q" data-v="${i}" ${G.save.q === i ? 'disabled' : ''}>${n}</button>`).join('')}</div></div>${run && Object.keys(G.world.my.b).length ? `<h3>Твоя сборка</h3>${chips(G.world.my.b)}` : ''}<p class="note">WASD ехать, мышь целиться, левая кнопка огонь, правая или E умение, пробел рывок, колесо или Q метка напарнику.</p><div class="row"><button class="btn main" id="cl">Назад в игру</button>${run ? '<button class="btn" id="qt">Бросить забег</button>' : ''}</div></div>`;
+  $('#v1').oninput = (e) => G.setVol('sfx', +e.target.value); $('#v2').oninput = (e) => G.setVol('mus', +e.target.value); all('.q', (v) => { G.setQ(+v); pause(G, vol); }, modal); act($('#cl'), () => G.closeMenu()); act($('#qt'), () => { G.closeMenu(); G.leave(); });
+}
+
+// ---------- карта ----------
+export function map(G) {
+  const w = G.world, r = w.run, L = r.map, can = r.layer >= 4 ? [] : w.options(), go = w.phase === 'go', X = (l) => 8 + l * 21, Y = (l, i) => (L[l].length === 1 ? 50 : 16 + i * 34);
+  let ln = ''; for (let l = 0; l < 4; l++) L[l].forEach((n, i) => n.to.forEach((j) => { const on = (l < r.layer && r.path[l] === i && r.path[l + 1] === j) || (l === r.layer && i === r.idx); ln += `<line x1="${X(l)}%" y1="${Y(l, i)}%" x2="${X(l + 1)}%" y2="${Y(l + 1, j)}%" stroke="${on ? '#ffcf3b' : '#8c7b70'}" stroke-width="${on ? 4 : 2.5}" stroke-dasharray="${on ? '' : '3 9'}" stroke-linecap="round"/>`; }));
+  const z = ZONES[r.zone % 3];
+  scr.innerHTML = `<div class="run"><div><h2>${z.n}</h2><p class="sub">${r.zone > 2 ? 'Круг ' + (Math.floor(r.zone / 3) + 1) + '. ' : ''}${z.sub}. ${w.ally.active ? 'Каждый голосует, куда ехать. Не договоритесь, решит монетка.' : 'Выбирай, куда ехать.'}</p></div>
+  <div class="map"><svg>${ln}</svg>${L.map((q, l) => q.map((n, i) => { const c = !go && l === r.layer + 1 && can.includes(i), N = NODES[n.t]; return `<button class="node ${n.t === 'boss' ? 'boss' : ''} ${c ? 'can' : ''} ${l <= r.layer && r.path[l] === i ? 'done' : ''} ${go && l === r.layer + 1 && r.next === i ? 'win' : ''}" style="left:${X(l)}%;top:${Y(l, i)}%" data-v="${i}" ${c ? '' : 'disabled'} title="${n.mut ? MUTS[n.mut].n + ': ' + MUTS[n.mut].d : N.d || OBJ[n.obj]?.d || ''}"><span class="c">${ico(N.i)}${l === r.layer + 1 ? `<span class="vt" data-n="${i}"></span>` : ''}</span>${n.t === 'boss' ? EN['boss' + (r.zone % 3)].n : n.t === 'fight' ? OBJ[n.obj].n : N.n}${n.mut ? `<small>${MUTS[n.mut].n}</small>` : ''}</button>`; }).join('')).join('')}</div>
+  <p class="coin" id="coin"></p>${status(w)}${chips(w.my.b)}</div>`;
+  all('.node.can', (v) => { play('ui'); w.vote(+v); }); votes(G);
+  if (go) { const c = $('#coin'); if (r.coin) { play('coin'); c.textContent = 'Монетка крутится…'; setTimeout(() => { if (c.isConnected) c.textContent = 'Монетка решила!'; }, 1100); } else c.textContent = 'Поехали!'; }
+}
+export function votes(G) { const w = G.world; scr.querySelectorAll('.vt').forEach((el) => (el.innerHTML = w.players.filter((p) => p.active && p.vote === +el.dataset.n).map((p) => `<i style="--c:${PCOL[p.i]}"></i>`).join(''))); }
+const status = (w) => { const p = w.my; return `<div class="bar"><span>${ico('checked-shield')} ${Math.ceil(p.hp)} / ${p.st.maxHp}</span><span>${ico('gears')} <span id="sc">${Math.floor(p.scrap)}</span></span></div>`; };
+const who = (w) => (w.ally.active ? `<div class="who">${w.players.map((p) => `<span><i class="dot" style="--c:${PCOL[p.i]}"></i>${esc(p.name)}: ${p.rdy ? 'готов' : 'выбирает'}</span>`).join('')}</div>` : '');
+export function rdy(G) { const el = scr.querySelector('.who'); if (el) el.outerHTML = who(G.world); if (G.world.my.rdy) { const b = $('#ok'); if (b) { b.disabled = true; b.textContent = 'Ждём напарника'; } } }
+
+// ---------- трофеи, лавка, мастерская, событие ----------
+const price = (w, id) => Math.round((RELICS[id] ? 105 : [30, 50, 85][UPS[id].r]) * (1 + 0.05 * w.depth));
+export function stage(G) { // состояние личного экрана: создаётся при входе в фазу
+  const w = G.world, b = w.my.b, luck = (w.my.perks.luck || 0) + (w.node?.t === 'elite' ? 1 : 0), co = w.ally.active, n = 3 + (b.r_four ? 1 : 0);
+  const S = { ph: w.phase, luck, n, rolls: 0 };
+  if (w.phase === 'loot') { S.min = w.node.t === 'boss' ? 1 : 0; S.cards = rollCards(b, n, { coop: co, luck, min: S.min }); if (w.node.t !== 'fight') { const k = w.node.t === 'boss' ? 3 : 2; S.relics = []; for (let i = 0; i < k; i++) { const id = rollRelic(b, co, S.relics); if (id) S.relics.push(id); } if (!S.relics.length) S.relics = null; } }
+  if (w.phase === 'shop') { S.cards = rollCards(b, 3, { coop: co, luck: luck + 1 }); const id = rollRelic(b, co); if (id) S.cards.push(id); S.sold = {}; }
+  if (w.phase === 'event') { const pool = EVENTS.filter((e) => co || !e.coop); S.ev = pool[w.node.ev % pool.length]; }
+  if (w.phase === 'rest') S.up = Object.keys(b).filter((k) => UPS[k] && b[k] < UPS[k].max).sort(() => Math.random() - 0.5).slice(0, 3);
+  G.S = S; draw(G);
+}
+export function draw(G) {
+  const w = G.world, S = G.S, p = w.my, b = p.b; if (!S || S.ph !== w.phase) return;
+  const foot = (x = '', lab = 'Дальше') => `<div class="bar">${x}<button class="btn main" id="ok" ${p.rdy ? 'disabled' : ''}>${p.rdy ? 'Ждём напарника' : lab}</button></div>${who(w)}`;
+  const fix = Math.round(20 * (1 + 0.05 * w.depth)), fixB = `<button class="btn" id="fix" ${p.scrap < fix || p.hp >= p.st.maxHp || p.rdy ? 'disabled' : ''}>Ремонт 40% за ${fix}</button>`; let h = '';
+  if (S.ph === 'loot' && S.relics) h = `<h2>${w.node.t === 'boss' ? 'Трофей с босса' : 'Трофей с элиты'}</h2><div class="cards">${S.relics.map((id) => card(id, b)).join('')}</div>${status(w)}`;
+  else if (S.ph === 'loot') {
+    const free = !S.took, rp = p.rerolls > 0 ? 0 : 10 + S.rolls * 8;
+    h = `<div><h2>${free ? 'Выбери деталь' : 'Можно докупить ещё'}</h2></div><div class="cards">${S.cards.map((id) => { const c = Math.round(price(w, id) * 1.15); return id ? card(id, b, free ? '' : `${ico('gears')} ${c}`, p.rdy || (!free && p.scrap < c)) : ''; }).join('')}</div>${status(w)}${foot(`<button class="btn" id="rr" ${p.scrap < rp || p.rdy ? 'disabled' : ''}>Перебросить ${rp ? 'за ' + rp : 'бесплатно (' + p.rerolls + ')'}</button>${fixB}`)}${chips(b)}`;
+  } else if (S.ph === 'shop') h = `<div><h2>Барахолка</h2><p class="sub">Каждому показывают свой товар.</p></div><div class="cards">${S.cards.map((id) => (S.sold[id] ? '' : card(id, b, `${ico('gears')} ${price(w, id)}`, p.rdy || p.scrap < price(w, id)))).join('') || '<p class="sub">Всё раскупил, лавка пустая.</p>'}</div>${status(w)}${foot(`${fixB}${Object.keys(b).some((k) => CURSES[k]) ? `<button class="btn" id="cln" ${p.scrap < 30 || p.rdy ? 'disabled' : ''}>Снять проклятие за 30</button>` : ''}`)}${chips(b)}`;
+  else if (S.ph === 'rest') h = `<div><h2>Мастерская</h2><p class="sub">${S.done ? S.done : 'Времени хватит на что-то одно.'}</p></div>${S.done ? '' : `<div class="opts"><button class="btn" id="heal">Залатать броню: +55% прочности</button>${S.up.map((id) => `<button class="btn up" data-v="${id}">${ico(UPS[id].i)} Усилить «${UPS[id].n}» до ${b[id] + 1}: ${UPS[id].d.toLowerCase()}</button>`).join('')}</div>`}${status(w)}${S.done ? foot() : who(w)}${chips(b)}`;
+  else if (S.ph === 'event') { const e = S.ev; h = `<div><h2>${e.n}</h2><p class="sub">${S.done || e.d}</p></div>${S.done ? (S.got || []).length ? `<div class="cards">${S.got.map((id) => card(id, {}, '', false).replace('<button', '<div').replace('</button>', '</div>')).join('')}</div>` : '' : `<div class="opts">${e.c.map((c, i) => `<button class="btn ch" data-v="${i}" ${(c.need && p.scrap < c.need) || (c.needCurse && !Object.keys(b).some((k) => CURSES[k])) ? 'disabled' : ''}>${c.t}</button>`).join('')}</div>`}${status(w)}${S.done ? foot() : who(w)}${chips(b)}`; }
+  scr.innerHTML = `<div class="run">${h}</div>`; bind(G);
+}
+function bind(G) {
+  const w = G.world, S = G.S, p = w.my, pay = (n) => { p.scrap -= n; play('pick', { k: 'scrap' }); };
+  act($('#ok'), () => { if (S.ph === 'loot' && !S.took && !S.warned && S.cards.length) { S.warned = 1; $('#ok').textContent = 'Уехать без детали?'; return; } w.ready(); });
+  act($('#fix'), () => { const c = Math.round(20 * (1 + 0.05 * w.depth)); if (p.scrap < c) return; pay(c); w.heal(p, p.st.maxHp * 0.4); draw(G); });
+  act($('#cln'), () => { if (p.scrap < 30) return; pay(30); const id = w.cleanse(); if (id) toast('Снято: ' + CURSES[id].n); draw(G); });
+  act($('#rr'), () => { const rp = p.rerolls > 0 ? 0 : 10 + S.rolls * 8; if (rp) { pay(rp); S.rolls++; } else p.rerolls--; S.cards = rollCards(p.b, S.n, { coop: w.ally.active, luck: S.luck, min: S.min }); draw(G); });
+  all('button.card', (id) => {
+    if (S.relics) { S.relics = null; w.give(id); play('card'); return draw(G); }
+    if (S.ph === 'loot') { const c = S.took ? Math.round(price(w, id) * 1.15) : 0; if (p.scrap < c) return play('no'); if (c) pay(c); S.took = 1; S.cards.splice(S.cards.indexOf(id), 1); w.give(id); play('card'); return draw(G); }
+    if (S.ph === 'shop') { const c = price(w, id); if (p.scrap < c) return play('no'); pay(c); S.sold[id] = 1; w.give(id); play('card'); draw(G); }
+  });
+  act($('#heal'), () => { w.heal(p, p.st.maxHp * 0.55); S.done = 'Как новенький. Ну почти.'; draw(G); });
+  all('.up', (id) => { w.give(id); play('card'); S.done = `«${UPS[id].n}» теперь ещё лучше.`; draw(G); });
+  all('.ch', (i) => { play('ui'); const c = S.ev.c[i]; S.got = []; S.done = effect(G, c.e, S) || (S.got.length ? 'Забирай, твоё.' : 'Едем дальше.'); draw(G); });
+}
+function effect(G, e, S) {
+  const w = G.world, p = w.my, co = w.ally.active; let txt = '';
+  if (e.scrap) p.scrap = Math.max(0, p.scrap + e.scrap);
+  if (e.hp > 0) w.heal(p, p.st.maxHp * e.hp); if (e.hp < 0) { p.hp = Math.max(1, p.hp + p.st.maxHp * e.hp); play('hurt', {}); }
+  for (const k of ['up', 'up2']) if (e[k] !== undefined) { const id = rollCards(p.b, 9, { coop: co, min: e[k] }).find((q) => UPS[q].r === e[k]) || rollCards(p.b, 1, { coop: co, min: e[k] })[0]; if (id) { w.give(id); S.got.push(id); } }
+  if (e.relic) { const id = rollRelic(p.b, co); if (id) { w.give(id); S.got.push(id); } }
+  if (e.curse) { const c = Object.keys(CURSES).filter((k) => !p.b[k]); if (c.length) { const id = c[Math.floor(Math.random() * c.length)]; w.give(id); S.got.push(id); } }
+  if (e.cleanse) { const id = w.cleanse(); if (id) txt = `Проклятие «${CURSES[id].n}» снято.`; }
+  if (e.gift) w.send('gift', e.gift); if (S.got.length) play('card');
+  if (e.roll) { let x = Math.random() * e.roll.reduce((s, r) => s + r[0], 0); for (const r of e.roll) { x -= r[0]; if (x <= 0) { effect(G, r[1], S); return r[2]; } } }
+  return txt;
+}
+
+// ---------- финал ----------
+export function over(G, tokens, best) {
+  const w = G.world, win = w.result?.win, r = w.run, host = !G.guest, t = Math.round((w.time - r.t0) / 60);
+  const row = (n, f) => `<tr><td>${n}</td>${w.players.filter((p) => p.active || p.dmg).map((p) => `<td>${f(p)}</td>`).join('')}</tr>`;
+  scr.innerHTML = `<div class="run"><div><h2>${win ? 'Царь-танк разобран!' : 'Башню сорвало'}</h2><p class="sub">${win ? 'Завод встал. Можно ехать домой или дальше, пока не надоест.' : `Доехали до зоны «${ZONES[r.zone % 3].n}», точка ${r.layer + 1} из 5.`} Боёв: ${r.fights}, минут в пути: ${t}.${best ? ' Это ваш рекорд!' : ''}</p></div>
+  <table><tr><th></th>${w.players.filter((p) => p.active || p.dmg).map((p) => `<th><i class="dot" style="--c:${PCOL[p.i]}"></i> ${esc(p.name)}</th>`).join('')}</tr>${row('Подбил', (p) => p.kills)}${row('Урон', (p) => Math.round(p.dmg).toLocaleString('ru'))}${row('Падал', (p) => p.downs)}</table>
+  <div class="bar"><span>${ico('medal')} +${tokens} ${plural(tokens, 'жетон', 'жетона', 'жетонов')} в ангар</span></div>${chips(w.my.b)}
+  <div class="row">${host ? `${win ? '<button class="btn main" id="end">Ехать дальше</button>' : ''}<button class="btn ${win ? '' : 'main'}" id="ag">Новый забег</button>` : '<p class="sub">Ждём, что решит хозяин комнаты.</p>'}<button class="btn" id="lv">В меню</button></div></div>`;
+  act($('#end'), () => w.endless()); act($('#ag'), () => G.again()); act($('#lv'), () => G.leave());
+}
+
+// ---------- HUD ----------
+let H = null;
+export function hudOn(G) {
+  scr.innerHTML = ''; hud.hidden = false; const w = G.world, p = w.my, a = w.ally, t = TANKS[p.tank];
+  hud.innerHTML = `<div class="plate" id="me" style="--c:${PCOL[w.me]}"><div class="hp"><i class="g"></i><i class="f"></i><span></span></div><div class="sk"><div><span class="ab" id="ab"><i></i>${ico(ABI[p.tank])}</span><span>${t.abName}<small>ПКМ</small></span></div><div><span class="ab" id="da"><i></i>${ico('rocket-thruster')}</span><span>Рывок<small id="dn">Пробел</small></span></div></div></div>
+  <div class="plate" id="al" style="--c:${PCOL[a.i]}" ${a.active ? '' : 'hidden'}><span>${esc(a.name)}</span> <small></small><div class="hp"><i class="f"></i><span></span></div></div>
+  <div class="plate" id="ob"><b></b><div class="hp" style="--c:var(--ye)"><i class="f"></i><span></span></div></div>
+  <div class="plate" id="rt"><div class="g">${ico('gears')}<span></span></div><small></small></div>
+  <div class="plate" id="keys"><span><b>WASD</b>ехать</span><span><b>ЛКМ</b>огонь</span><span><b>ПКМ</b>умение</span><span><b>Пробел</b>рывок</span><span><b>Q</b>метка</span></div>`;
+  const q = (s) => hud.querySelector(s);
+  H = { f: q('#me .f'), g: q('#me .g'), t: q('#me .hp span'), ab: q('#ab'), abi: q('#ab i'), da: q('#da'), dai: q('#da i'), dn: q('#dn'), al: q('#al'), af: q('#al .f'), at: q('#al .hp span'), as: q('#al small'), ob: q('#ob'), on: q('#ob b'), obh: q('#ob .hp'), of: q('#ob .f'), ot: q('#ob .hp span'), sc: q('#rt .g span'), rs: q('#rt small'), keys: q('#keys'), k: 0 };
+  if (w.run.fights > 1) H.keys.hidden = true; else setTimeout(() => H?.keys && (H.keys.style.opacity = 0), 14000);
+}
+const set = (el, v) => { if (el.textContent !== v) el.textContent = v; }, sx = (el, v, a = 'X') => { const s = `scale${a}(${Math.max(0, Math.min(1, v)).toFixed(3)})`; if (el._s !== s) { el._s = s; el.style.transform = s; } };
+export function hudTick(G) {
+  if (!H || hud.hidden) return; const w = G.world, p = w.my, a = w.ally, s = p.st;
+  sx(H.f, p.hp / s.maxHp); sx(H.g, p.hp / s.maxHp); set(H.t, p.state === 'ok' ? `${Math.ceil(p.hp)} / ${s.maxHp}` : p.state === 'down' ? 'подбит' : 'уничтожен');
+  const f = 1 - p.abCd / s.abCd; sx(H.abi, f, 'Y'); H.ab.classList.toggle('rdy', f >= 1); sx(H.dai, p.dashN ? 1 : 1 - p.dashCd / s.dashCd, 'Y'); H.da.classList.toggle('rdy', p.dashN > 0); set(H.dn, s.dashes > 1 ? `Пробел, ${p.dashN} из ${s.dashes}` : 'Пробел');
+  H.al.hidden = !a.active; if (a.active) { sx(H.af, a.hp / a.st.maxHp); set(H.at, a.state === 'ok' ? `${Math.ceil(a.hp)}` : a.state === 'down' ? 'подбит' : 'уничтожен'); set(H.as, G.net ? `${G.net.ping} мс` : ''); }
+  set(H.sc, String(Math.floor(p.scrap))); const n = w.node; set(H.rs, `${ZONES[w.run.zone % 3].n}, ${w.run.layer + 1} из 5${n?.mut ? ' · ' + MUTS[n.mut].n : ''}`);
+  const boss = w.enemies.find((e) => EN[e.k].boss); H.ob.classList.toggle('boss', !!boss);
+  if (boss) { set(H.on, EN[boss.k].n); H.obh.style.setProperty('--c', boss.inv ? '#8fe8ff' : '#d8342b'); H.obh.hidden = false; sx(H.of, boss.hp / boss.max); set(H.ot, boss.inv ? 'Неуязвим: взорвите генераторы' : ''); } else if (w.phase === 'clear') { set(H.on, 'Чисто!'); H.obh.hidden = true; } else if (n?.obj === 'capture') { set(H.on, 'Держите точку'); H.obh.hidden = false; sx(H.of, w.prog / 100); set(H.ot, Math.floor(w.prog) + '%'); } else if (n?.obj === 'nests') { set(H.on, `Сборочные цеха: осталось ${w.enemies.filter((e) => e.k === 'nest').length}`); H.obh.hidden = true; } else if (n?.obj === 'boss') { set(H.on, EN['boss' + (w.run.zone % 3)].n); H.obh.hidden = true; } else { const tot = w.host ? w.waves.length : w.waveTotal || 0; set(H.on, w.waveN ? `Волна ${w.waveN} из ${tot}. Врагов: ${w.enemies.length}` : 'Готовьтесь'); H.obh.hidden = true; }
+}
+export const hudOff = () => { hud.hidden = true; };
+export const clear = () => { scr.innerHTML = ''; };
+export const closeModal = () => { modal.hidden = true; };

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Башню сорвало</title>
+<meta name="description" content="Кооперативный рогалик про танчики на двоих. Открой ссылку и заезжай в бой.">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="Башню сорвало">
+<meta property="og:description" content="Танчики на двоих. Заходи в комнату, ставить ничего не надо.">
+<link rel="icon" href="icon.svg">
+<link rel="preload" href="fonts/dela-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?v=6cfe27e1">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="ov"></canvas>
+<div id="hud" hidden></div>
+<div id="toasts" aria-live="polite"></div>
+<main id="screen"></main>
+<div id="modal" hidden></div>
+<noscript>Для игры нужен JavaScript.</noscript>
+<script type="module" src="game.js?v=6cfe27e1"></script>
+</body>
+</html>
