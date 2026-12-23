@@ -28,7 +28,7 @@ export class World {
   mkPlayer(i) {
     return { i, active: false, name: i ? 'Кент' : 'Командир', tank: 'scout', b: {}, perks: {}, st: calcStats('scout', {}), x: 6, y: HH / 2 + (i ? 3 : -3),
       vx: 0, vy: 0, a: 0, t: 0, hp: 90, state: 'ok', rev: 0, bleed: 0, inv: 0, dashT: 0, dashCd: 0, dashN: 1, dashA: 0, abCd: 0, abT: 0,
-      fireCd: 0, shots: 0, hits: 0, scrap: 0, kills: 0, dmg: 0, downs: 0, saves: 0, lives: 2, tape: 1, thorn: 0, rdy: false, vote: -1, auraT: 0, shotFx: 0, rally: 0, gadN: 1, gadCd: 0, hy: 0, hyT: 0, sp: 0, shT: 0, safe: 0, orbT: 3, lz: 0, cuck: 0, echo: 0, sh: 0, xl: 0, gh: 0, tn: 0, swT: 0, tdr: [], bf: [], dy: {}, dyT: 0, kilT: 99, dshT: 99, fxN: 0, st0: 0, fxs: collect('scout', {}), trg: {}, mark: 0 };
+      fireCd: 0, shots: 0, hits: 0, scrap: 0, kills: 0, dmg: 0, tk: 0, f0: {}, rerolls: 0, downs: 0, saves: 0, lives: 2, tape: 1, thorn: 0, rdy: false, vote: -1, auraT: 0, shotFx: 0, rally: 0, gadN: 1, gadCd: 0, hy: 0, hyT: 0, sp: 0, shT: 0, safe: 0, orbT: 3, lz: 0, cuck: 0, echo: 0, sh: 0, xl: 0, gh: 0, tn: 0, swT: 0, tdr: [], bf: [], dy: {}, dyT: 0, kilT: 99, dshT: 99, fxN: 0, st0: 0, fxs: collect('scout', {}), trg: {}, mark: 0 };
   }
   reset() {
     this.grid = new Uint8Array(W * H); this.hp = new Float32Array(W * H); this.gridV = (this.gridV || 0) + 1;
@@ -49,7 +49,7 @@ export class World {
       case 'run': {
         this.reset(); this.heat = d.heat; this.run = { seed: d.seed, zone: 0, zi: rng(d.seed + 9).pick(ACTS[0]), layer: -1, idx: 0, map: genMap(d.seed, 0), path: [], fights: 0, t0: this.time };
         for (const q of this.players) {
-          Object.assign(q, { b: {}, scrap: 0, kills: 0, dmg: 0, downs: 0, saves: 0, lives: 2, state: 'ok', sh: 0, bf: [], tdr: [], abCd: 0 });
+          Object.assign(q, { b: {}, scrap: 0, kills: 0, dmg: 0, tk: 0, downs: 0, saves: 0, lives: 2, state: 'ok', sh: 0, bf: [], tdr: [], abCd: 0 });
           this.recalc(q); q.hp = q.st.maxHp; q.scrap = 25 * (q.perks.scrap || 0); q.rerolls = (q.perks.reroll || 0) + q.st.reroll; q.xl = q.st.lives;
         }
         if (this.my.perks.start) this.give(rollCards({}, 1, { coop: this.coop, min: 1 })[0]);
@@ -164,7 +164,7 @@ export class World {
     if (this.path) this.cart = { x: this.path[0][0], y: this.path[0][1], a: 0, i: 0 };
     this.gridV++;
     for (const p of this.players) {
-      this.recalc(p); p.sh = p.st0 = p.gh = p.tn = p.swT = p.fxN = 0; p.tdr = []; p.bf = []; p.kilT = p.dshT = 99; p.lastE = null; p.x = 5; p.y = HH / 2 + (this.coop ? (p.i ? 2.6 : -2.6) : 0); p.vx = p.vy = 0; p.a = p.t = 0; p.tx = p.x; p.ty = p.y;
+      p.f0 = { dmg: p.dmg, kills: p.kills, tk: p.tk, downs: p.downs, saves: p.saves }; this.recalc(p); p.sh = p.st0 = p.gh = p.tn = p.swT = p.fxN = 0; p.tdr = []; p.bf = []; p.kilT = p.dshT = 99; p.lastE = null; p.x = 5; p.y = HH / 2 + (this.coop ? (p.i ? 2.6 : -2.6) : 0); p.vx = p.vy = 0; p.a = p.t = 0; p.tx = p.x; p.ty = p.y;
       p.state = 'ok'; p.dashT = 0; p.dashN = p.st.dashes; p.abT = 0; p.abCd = min(p.abCd, 3); p.inv = 2; p.tape = 1; p.rev = 0; p.rally = p.lz = p.hy = p.sp = p.echo = 0; p.gadN = p.st.gads; p.gadCd = 0; p.safe = 0; p.orbT = 2;
     }
     const q = this.my; if (q.hp <= 0) q.hp = q.st.maxHp * 0.5;
@@ -378,7 +378,7 @@ export class World {
     if (random() < p.st.dodge + this.dyn(p, 'dodge') / 100) { p.inv = 0.1; this.fxr('text', { x: r2(p.x), y: r2(p.y), s: 'рикошет' }); return true; }
     if (b.shield && p.shT <= 0) { p.shT = 12 / b.shield; p.inv = 0.4; this.fxr('text', { x: r2(p.x), y: r2(p.y), s: 'щит' }); return true; }
     if ((p.tank === 'maus' && p.abT > 0) || p.tn > 0) d *= 0.25; if (this.inSmoke(p)) d *= 0.35;
-    const lo = p.hp > p.st.maxHp * 0.34; d *= p.st.taken * max(0.35, 1 + this.dyn(p, 'taken') / 100); p.hp -= d; p.inv = 0.22; p.safe = 0;
+    const lo = p.hp > p.st.maxHp * 0.34; d *= p.st.taken * max(0.35, 1 + this.dyn(p, 'taken') / 100); p.tk += min(d, p.hp); p.hp -= d; p.inv = 0.22; p.safe = 0;
     if (b.r_cuckoo && p.cuck <= 0) { p.cuck = 8; this.emit('emp', { x: r2(p.x), y: r2(p.y), r: 9, t: 1, i: p.i }); }
     this.fxr('hurt', { i: p.i, x: r2(p.x), y: r2(p.y), d: Math.round(d) });
     if (b.thorns && p.thorn <= 0) { p.thorn = 1.2; const l = []; const n = 6 + 6 * b.thorns; for (let i = 0; i < n; i++) l.push(this.mkB(p, p.x, p.y, (i / n) * TAU, 24, p.st.dmg * 0.6 + 6, 0.18, 0.4)); this.shoot(p, l); }
@@ -477,10 +477,10 @@ export class World {
     p.abT = max(0, p.abT - dt);
   }
   // состояние моего танка для напарника
-  pack() { const p = this.my; return [r2(p.x), r2(p.y), r2(p.vx), r2(p.vy), r2(p.a), r2(p.t), r2(p.hp), { ok: 0, down: 1, dead: 2 }[p.state], r2(p.rev), r2(p.dashT), p.kills, Math.round(p.dmg), p.downs, r2(max(0, p.bleed)), Math.round(p.scrap), r2(p.abT), r2(p.abCd), p.lives, p.hy, p.xl, (p.gh > 0 ? 1 : 0) | (p.tn > 0 ? 2 : 0) | (p.sh > 0 ? 4 : 0) | (p.swT > 0 ? 8 : 0), p.tdr.length]; }
+  pack() { const p = this.my; return [r2(p.x), r2(p.y), r2(p.vx), r2(p.vy), r2(p.a), r2(p.t), r2(p.hp), { ok: 0, down: 1, dead: 2 }[p.state], r2(p.rev), r2(p.dashT), p.kills, Math.round(p.dmg), p.downs, r2(max(0, p.bleed)), Math.round(p.scrap), r2(p.abT), r2(p.abCd), p.lives, p.hy, p.xl, (p.gh > 0 ? 1 : 0) | (p.tn > 0 ? 2 : 0) | (p.sh > 0 ? 4 : 0) | (p.swT > 0 ? 8 : 0), p.tdr.length, Math.round(p.tk)]; }
   unpack(d, i) {
     const p = this.players[i];
-    [p.tx, p.ty, p.vx, p.vy, p.ta, p.tt, p.hp] = d; p.state = ['ok', 'down', 'dead'][d[7]]; p.rev = d[8]; p.dashT = d[9]; p.kills = d[10]; p.dmg = d[11]; p.downs = d[12]; p.bleed = d[13]; p.scrap = d[14]; p.abT = d[15]; p.abCd = d[16]; p.lives = d[17]; p.xl = d[19] || 0; p.gh = d[20] & 1 ? 0.3 : 0; p.tn = d[20] & 2 ? 0.3 : 0; p.sh = d[20] & 4 ? 1 : 0; p.swT = d[20] & 8 ? 0.3 : 0; if (p.tdr.length !== d[21]) p.tdr = Array(d[21] || 0).fill({ t: 1 });
+    [p.tx, p.ty, p.vx, p.vy, p.ta, p.tt, p.hp] = d; p.state = ['ok', 'down', 'dead'][d[7]]; p.rev = d[8]; p.dashT = d[9]; p.kills = d[10]; p.dmg = d[11]; p.downs = d[12]; p.bleed = d[13]; p.scrap = d[14]; p.abT = d[15]; p.abCd = d[16]; p.lives = d[17]; p.xl = d[19] || 0; p.gh = d[20] & 1 ? 0.3 : 0; p.tn = d[20] & 2 ? 0.3 : 0; p.sh = d[20] & 4 ? 1 : 0; p.swT = d[20] & 8 ? 0.3 : 0; p.tk = d[22] || 0; if (p.tdr.length !== d[21]) p.tdr = Array(d[21] || 0).fill({ t: 1 });
   }
   packEnemies() { return [r2(this.prog), this.waveN, this.waves.length + (this.cart ? 0 : 0), this.enemies.map((e) => [e.id, r2(e.x), r2(e.y), r2(e.a), r2(e.t), Math.round(e.hp), (e.burn > 0 ? 1 : 0) | (e.frost > 0 ? 2 : 0) | (e.inv ? 4 : 0) | (e.healed > 0 ? 8 : 0) | (e.stun > 0 ? 16 : 0) | (e.air > 0 ? 32 : 0) | (e.acid > 0 ? 64 : 0), r2(e.aim), r2(e.vx), r2(e.vy)]), this.cart ? [r2(this.cart.x), r2(this.cart.y), r2(this.cart.a)] : 0, this.goalPack()]; }
   unpackEnemies(d) {
@@ -836,18 +836,29 @@ export class World {
   // гость сам проверяет, что босс его переехал
   guestBossTouch(dt) { const p = this.my; this.bt = max(0, (this.bt || 0) - dt); for (const e of this.enemies) if (EN[e.k].boss && !e.born && !e.air && hypot(e.vx, e.vy) > 14 && hypot(e.x - p.x, e.y - p.y) < e.r + 1 && this.bt <= 0) { this.bt = 1.2; this.hurt(28 * (1 + 0.085 * this.depth) * (1 + 0.09 * this.heat), e.x, e.y); } }
 
+  // ---------- сохранение забега: снимок на карте и возврат к нему ----------
+  snapshot() {
+    const pick = (p) => Object.fromEntries(['b', 'tank', 'name', 'perks', 'scrap', 'kills', 'dmg', 'tk', 'downs', 'saves', 'lives', 'xl', 'rerolls', 'hp'].map((k) => [k, p[k]]));
+    return JSON.parse(JSON.stringify({ v: 1, heat: this.heat, zones: this.phase === 'zones', run: { ...this.run, t0: this.run.t0 - this.time }, me: pick(this.my), mate: this.coop ? pick(this.ally) : null }));
+  }
+  restore(s) { // зовёт хост; напарнику уходит обычный sync
+    s = JSON.parse(JSON.stringify(s)); this.reset(); this.heat = s.heat; this.run = { ...s.run, t0: s.run.t0 + this.time };
+    for (const [p, d] of [[this.my, s.me], [this.ally, s.mate]]) if (d) { const { name, perks, hp, ...q } = d; Object.assign(p, q, { state: 'ok', sh: 0, bf: [], tdr: [], abCd: 0, f0: {} }); this.recalc(p); p.hp = max(1, min(hp > 0 ? hp : p.st.maxHp * 0.35, p.st.maxHp)); }
+    if (s.zones) this.setPhase('zones', { opts: this.run.opts }); else this.setPhase('map');
+    if (this.coop) this.send('sync', this.sync());
+  }
   // полное состояние для того, кто (пере)зашёл посреди боя
   sync() {
-    return { heat: this.heat, run: this.run, phase: this.phase, node: this.node, grid: Array.from(this.grid).join(''), hp: Array.from(this.hp, (v) => Math.round(v)), point: this.point, nests: this.nests, path: this.path, cart: this.cart, prog: this.prog, fightT: this.fightT, marks: this.marks, ball: this.ball, haz: this.haz, tally: this.tally,
+    return { time: this.time, f0: this.players.map((p) => p.f0), heat: this.heat, run: this.run, phase: this.phase, node: this.node, grid: Array.from(this.grid).join(''), hp: Array.from(this.hp, (v) => Math.round(v)), point: this.point, nests: this.nests, path: this.path, cart: this.cart, prog: this.prog, fightT: this.fightT, marks: this.marks, ball: this.ball, haz: this.haz, tally: this.tally,
       en: this.enemies.map((e) => ({ id: e.id, k: e.k, x: r2(e.x), y: r2(e.y), hp: e.max, hpNow: Math.round(e.hp), aff: e.aff, born: e.born })), pl: this.players.map((p) => ({ b: p.b, tank: p.tank, name: p.name, perks: p.perks })),
-      you: { b: this.ally.b, scrap: this.ally.scrap, xl: this.ally.xl, kills: this.ally.kills, dmg: this.ally.dmg, downs: this.ally.downs, lives: this.ally.lives, tank: this.ally.tank }, rdy: this.players.map((p) => p.rdy), result: this.result };
+      you: { hp: ['map', 'zones', 'go'].includes(this.phase) ? this.ally.hp : 0, tk: this.ally.tk, b: this.ally.b, scrap: this.ally.scrap, xl: this.ally.xl, kills: this.ally.kills, dmg: this.ally.dmg, downs: this.ally.downs, lives: this.ally.lives, tank: this.ally.tank }, rdy: this.players.map((p) => p.rdy), result: this.result };
   }
   applySync(d) {
     this.reset(); Object.assign(this, { heat: d.heat, run: d.run, phase: d.phase, node: d.node, point: d.point, nests: d.nests, path: d.path, cart: d.cart, prog: d.prog, marks: d.marks || [], ball: d.ball, haz: d.haz || '', tally: d.tally || 0, fightT: d.fightT || 0, result: d.result });
     this.grid = Uint8Array.from(d.grid, Number); this.hp = Float32Array.from(d.hp); this.gridV++;
     for (const e of d.en) this.addEnemy(e);
     const h = this.ally; Object.assign(h, { b: d.pl[0].b, tank: d.pl[0].tank, name: d.pl[0].name, perks: d.pl[0].perks }); this.recalc(h);
-    if (d.run) { const p = this.my; Object.assign(p, d.you); this.recalc(p); p.hp = p.st.maxHp * 0.6; p.state = 'ok'; p.inv = 3; p.x = 5; p.y = HH / 2; }
+    if (d.run) { const p = this.my; d.run.t0 += this.time - d.time; Object.assign(p, d.you); this.recalc(p); p.hp = d.you.hp > 0 ? min(d.you.hp, p.st.maxHp) : p.st.maxHp * 0.6; this.players.forEach((q, i) => (q.f0 = d.f0?.[i] || {})); p.state = 'ok'; p.inv = 3; p.x = 5; p.y = HH / 2; }
     this.ui('phase', this.phase);
   }
 }

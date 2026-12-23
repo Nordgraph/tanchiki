@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { forge, tank, GARAGE, FUN } from './forge.js';
-import { EN } from './data.js';
+import { EN, TANKS } from './data.js';
+import { detail, bores, weather } from './detail.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const col = new THREE.Color();
@@ -21,18 +22,23 @@ const G = (r0, r1, l, c, x, y, z, o = {}) => C(r1, r0, l, c, x + l / 2, y, z, { 
 const merge = (l) => { const p = l.filter((g) => !g.userData.glow), g = l.filter((q) => q.userData.glow); return { p: p.length ? mergeGeometries(p) : null, g: g.length ? mergeGeometries(g) : null }; };
 
 const INK = '#2b2a30', RUB = '#37363d', STEEL = '#8d929c', CREAM = '#f3e6c8', LAMP = '#ffe9a8';
+// траки: идут по верху и заворачивают спереди и сзади
+function links(L, h, tw, z) {
+  const o = [], r = h / 2, a = L / 2 - r * 0.9, m = Math.round((a * 2) / 0.2), t = '#1f1e24'; for (let i = 0; i <= m; i++) o.push(B(0.13, 0.06, tw * 1.05, i % 2 ? t : '#2b2930', -a + ((a * 2) / m) * i, h + 0.005, z, { sharp: 1 }));
+  for (const s of [-1, 1]) for (let i = 1; i < 5; i++) { const q = Math.PI / 2 - i * 0.5; o.push(B(0.06, 0.14, tw * 1.05, i % 2 ? t : '#2b2930', s * (a + Math.cos(q) * r * 0.98), r + Math.sin(q) * r, z, { rz: s * q, sharp: 1 })); } return o;
+}
 function tracks(L, W, tw = 0.42, h = 0.62, c = RUB) {
   const o = [];
   for (const s of [-1, 1]) {
     const z = s * (W / 2 - tw / 2); o.push(B(L, h, tw, c, 0, h / 2, z, { r: h * 0.42 }));
     const n = Math.max(3, Math.round(L / 0.5)); for (let i = 0; i < n; i++) o.push(C(h * 0.3, h * 0.3, 0.06, STEEL, -L / 2 + (L / n) * (i + 0.5), h * 0.46, z + s * tw * 0.5, { rx: Math.PI / 2, s: 12 }));
-    const m = Math.round(L / 0.26); for (let i = 0; i < m; i++) o.push(B(0.1, 0.06, tw * 1.02, '#1f1e24', -L / 2 + 0.16 + ((L - 0.32) / (m - 1)) * i, h + 0.005, z, { sharp: 1 }));
+    o.push(...links(L, h, tw, z));
   }
   return o;
 }
 // ходовая с крупными катками, как у настоящих машин
 function run(L, W, tw, h, n, c = RUB, wc = STEEL) {
-  const o = []; for (const s of [-1, 1]) { const z = s * (W / 2 - tw / 2); o.push(B(L, h, tw, c, 0, h / 2, z, { r: h * 0.45 })); for (let i = 0; i < n; i++) { const x = -L / 2 + (L / n) * (i + 0.5), R = Math.min(h * 0.4, (L / n) * 0.52); o.push(C(R, R, 0.08, wc, x, h * 0.44, z + s * tw * 0.5, { rx: Math.PI / 2, s: 14 }), C(R * 0.4, R * 0.4, 0.12, INK, x, h * 0.44, z + s * tw * 0.5, { rx: Math.PI / 2, s: 8 })); } const m = Math.round(L / 0.24); for (let i = 0; i < m; i++) o.push(B(0.1, 0.06, tw * 1.03, '#1f1e24', -L / 2 + 0.16 + ((L - 0.32) / (m - 1)) * i, h + 0.005, z, { sharp: 1 })); }
+  const o = []; for (const s of [-1, 1]) { const z = s * (W / 2 - tw / 2); o.push(B(L, h, tw, c, 0, h / 2, z, { r: h * 0.45 })); for (let i = 0; i < n; i++) { const x = -L / 2 + (L / n) * (i + 0.5), R = Math.min(h * 0.4, (L / n) * 0.52); o.push(C(R, R, 0.08, wc, x, h * 0.44, z + s * tw * 0.5, { rx: Math.PI / 2, s: 14 }), C(R * 0.78, R * 0.78, 0.1, shade(wc, -0.12), x, h * 0.44, z + s * tw * 0.5, { rx: Math.PI / 2, s: 12 }), C(R * 0.4, R * 0.4, 0.13, INK, x, h * 0.44, z + s * tw * 0.5, { rx: Math.PI / 2, s: 8 }), C(R * 0.16, R * 0.16, 0.16, CREAM, x, h * 0.44, z + s * tw * 0.5, { rx: Math.PI / 2, s: 6 })); } o.push(...links(L, h, tw, z)); }
   return o;
 }
 function star(r, c, x, y, z, side = 0) { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + Math.PI / 2, q = i % 2 ? r * 0.42 : r; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } return fin(new THREE.ExtrudeGeometry(s, { depth: 0.04, bevelEnabled: false }), c, x, y, z, side ? 0 : -Math.PI / 2, side < 0 ? Math.PI : 0, side ? 0 : 0); }
@@ -95,14 +101,14 @@ const DEF = {
   drone: (c) => ({ body: [B(0.42, 0.18, 0.42, c, 0, 0, 0), S(0.1, '#c5fff6', 0.18, -0.02, 0, { glow: 2 }), ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => C(0.2, 0.2, 0.04, INK, a * 0.3, 0.1, b * 0.3))], turret: [], barrel: [], ty: 0 }),
 };
 const cache = {};
-export function geo(k, c = '') { return (cache[k + c] ||= (() => { const e = k.startsWith('e_') && EN[k.slice(2)]?.look, d = DEF[k] ? DEF[k](c) : e ? forge(e) : FUN[k] ? FUN[k](c) : tank(c, GARAGE[k]); return { body: merge(d.body), turret: d.turret.length ? merge(d.turret) : null, barrel: d.barrel.length ? merge(d.barrel) : null, ty: d.ty, rotor: d.rotor }; })()); }
+export function geo(k, c = '') { return (cache[k + c] ||= (() => { const e = k.startsWith('e_') && EN[k.slice(2)]?.look, d = DEF[k] ? DEF[k](c) : e ? forge(e) : FUN[k] ? FUN[k](c) : tank(c, GARAGE[k]); if (TANKS[k] && TANKS[k].c !== 'x') detail(k, c, d); bores(d); return { body: merge(d.body), turret: d.turret.length ? merge(d.turret) : null, barrel: d.barrel.length ? merge(d.barrel) : null, ty: d.ty, rotor: d.rotor }; })()); }
 
-const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.08 });
+const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.12 });
 export const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
 // собранный танк: root (корпус) + tur (башня) + bar (ствол, откатывается)
 export class Tank {
   constructor(kind, color = '', scale = 1) {
-    const g = geo(kind, color); this.mat = paint.clone(); this.root = new THREE.Group(); this.hull = new THREE.Group(); this.tur = new THREE.Group(); this.bar = new THREE.Group();
+    const g = geo(kind, color); this.mat = weather(paint.clone()); this.root = new THREE.Group(); this.hull = new THREE.Group(); this.tur = new THREE.Group(); this.bar = new THREE.Group();
     const add = (to, m) => { if (!m) return; if (m.p) { const q = new THREE.Mesh(m.p, this.mat); q.castShadow = q.receiveShadow = true; to.add(q); } if (m.g) to.add(new THREE.Mesh(m.g, glowMat)); };
     add(this.hull, g.body); add(this.tur, g.turret); add(this.bar, g.barrel); this.tur.position.y = g.ty; this.tur.add(this.bar); this.root.add(this.hull, this.tur); if (g.rotor) { this.rot = new THREE.Group(); add(this.rot, geo('rotor').body); this.rot.position.y = g.rotor; this.hull.add(this.rot); } this.root.scale.setScalar(scale); this.scale = scale; this.recoil = 0; this.tilt = 0;
   }

@@ -7,7 +7,7 @@ import { EVENTS2 } from './content/events.js';
 import { PLACES, MUTS2, OBJ2 } from './content/places.js';
 export { FAM, CLASS };
 export const T = 2, W = 32, H = 22, WW = W * T, HH = H * T;
-export const PROTO = 3;
+export const PROTO = 4;
 export const PCOL = ['#ff7a2f', '#19c3b2'];
 
 export function rng(seed) {
