@@ -57,6 +57,8 @@ export function play(k, d = {}, at = { v: 1, pan: 0 }) {
     case 'win': [392, 494, 587, 784, 988].forEach((f, i) => { tone('triangle', f, f, 0.4, 0.17, { t: ac.currentTime + i * 0.09 }); tone('square', f / 2, f / 2, 0.3, 0.04, { t: ac.currentTime + i * 0.09, cut: 1600 }); }); break;
     case 'lose': [392, 349, 311, 233].forEach((f, i) => tone('sawtooth', f, f * 0.97, 0.5, 0.14, { t: ac.currentTime + i * 0.24, cut: 1100, a: 0.02 })); break;
     case 'ping': tone('sine', 880, 880, 0.12, 0.2); tone('sine', 1318, 1318, 0.2, 0.2, { t: ac.currentTime + 0.1 }); break;
+    case 'mark': [660, 880, 1320].forEach((f, i) => tone('triangle', f, f, 0.16, 0.14, { t: ac.currentTime + i * 0.07 })); break;
+    case 'goal': [392, 523, 659, 784, 1046].forEach((f, i) => tone('sawtooth', f, f, 0.3, 0.1, { t: ac.currentTime + i * 0.09, cut: 3000 })); hiss(1.2, 0.25, 1500, 900, { a: 0.2 }); break;
     case 'ui': tone('triangle', 520, 660, 0.05, 0.12); break;
     case 'card': tone('triangle', 330, 660, 0.12, 0.2); tone('sine', 990, 1320, 0.2, 0.1, { t: ac.currentTime + 0.07 }); break;
     case 'no': tone('square', 170, 130, 0.13, 0.09, { cut: 900 }); break;
@@ -65,15 +67,15 @@ export function play(k, d = {}, at = { v: 1, pan: 0 }) {
 }
 
 // ---------- музыка: 16 шагов, 4 аккорда, слои включаются по режиму ----------
-const CH = [[[0, 3, 7], [-4, 0, 3], [3, 7, 10], [-2, 2, 5]], [[0, 3, 7], [5, 8, 12], [-4, 0, 3], [-5, -1, 2]], [[0, 3, 7], [1, 5, 8], [0, 3, 7], [-2, 1, 5]]], ROOT = [45, 43, 40];
+const CH = [[[0, 3, 7], [-4, 0, 3], [3, 7, 10], [-2, 2, 5]], [[0, 3, 7], [5, 8, 12], [-4, 0, 3], [-5, -1, 2]], [[0, 3, 7], [1, 5, 8], [0, 3, 7], [-2, 1, 5]], [[0, 4, 7], [5, 9, 12], [7, 11, 14], [5, 9, 12]], [[0, 3, 7], [-2, 2, 5], [-4, 0, 3], [-5, -1, 2]], [[0, 4, 7], [-3, 0, 4], [5, 9, 12], [7, 11, 14]], [[0, 3, 7], [-1, 2, 5], [0, 3, 7], [3, 7, 10]]], ROOT = [45, 43, 40, 41, 38, 43, 36], BPM = [126, 120, 132, 128, 116, 136, 122];
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 function tick() {
   if (ac.state !== 'running') return; if (next < ac.currentTime - 0.3) next = ac.currentTime + 0.05;
-  const bpm = mode === 'boss' ? 138 : mode === 'fight' ? 126 : 100, d = 60 / bpm / 4;
+  const bpm = mode === 'boss' ? 138 : mode === 'fight' ? BPM[zone % 7] : 100, d = 60 / bpm / 4;
   while (next < ac.currentTime + 0.14) { note(step++, next, d); next += d; }
 }
 function note(s, t, d) {
-  if (vol.mus < 0.01) return; const i = s % 16, bar = (s >> 4) % 4, ch = CH[mode === 'boss' ? 2 : zone % 3][bar], r = ROOT[zone % 3] + ch[0], o = mus, F = mode === 'fight' || mode === 'boss', B = mode === 'boss';
+  if (vol.mus < 0.01) return; const i = s % 16, bar = (s >> 4) % 4, ch = CH[mode === 'boss' ? 2 : zone % 7][bar], r = ROOT[zone % 7] + ch[0], o = mus, F = mode === 'fight' || mode === 'boss', B = mode === 'boss';
   if (F) {
     if (i % 4 === 0 || (B && i === 14)) { tone('sine', 130, 42, 0.17, 0.75, { t, out: o }); }
     if (i === 4 || i === 12) { hiss(0.14, 0.32, 3200, 900, { t, out: o, type: 'bandpass', q: 0.7 }); tone('triangle', 210, 130, 0.09, 0.2, { t, out: o }); }
@@ -82,8 +84,8 @@ function note(s, t, d) {
     if (i % 2 === 0 && (s >> 6) % 2 === 0) { const m = r + 24 + [0, ch[1] - ch[0], ch[2] - ch[0], 12][(i / 2 + bar) % 4]; tone('square', hz(m), hz(m), d * 1.2, 0.055, { t, out: o, cut: 2400 }).connect(dly); }
     if ((s >> 6) % 2 === 1 && [0, 6, 10].includes(i)) { const m = r + 24 + [ch[2] - ch[0], 12, ch[1] - ch[0]][[0, 6, 10].indexOf(i)]; tone('sawtooth', hz(m), hz(m), d * 3, 0.06, { t, out: o, cut: 1900, a: 0.01 }).connect(dly); }
   } else {
-    if (i === 0) for (const c of ch) tone('triangle', hz(ROOT[zone % 3] + 12 + c), hz(ROOT[zone % 3] + 12 + c), d * 15, 0.11, { t, out: o, a: 0.25 });
-    if (i % 4 === 0) { const m = ROOT[zone % 3] + 24 + ch[(i / 4 + bar) % 3]; tone('sine', hz(m), hz(m), 0.4, 0.13, { t, out: o }).connect(dly); }
+    if (i === 0) for (const c of ch) tone('triangle', hz(ROOT[zone % 7] + 12 + c), hz(ROOT[zone % 7] + 12 + c), d * 15, 0.11, { t, out: o, a: 0.25 });
+    if (i % 4 === 0) { const m = ROOT[zone % 7] + 24 + ch[(i / 4 + bar) % 3]; tone('sine', hz(m), hz(m), 0.4, 0.13, { t, out: o }).connect(dly); }
     if (i === 0 || i === 10) tone('sine', hz(r - 12), hz(r - 12), 0.35, 0.3, { t, out: o }); if (i === 8) hiss(0.05, 0.05, 7000, 5000, { t, out: o, type: 'highpass' });
   }
 }

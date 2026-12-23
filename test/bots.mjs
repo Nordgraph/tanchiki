@@ -3,14 +3,15 @@
 import './seed.mjs';
 import { bot, setSkill } from './bot.mjs';
 import { World } from '../src/sim.js';
-import { rollGads, ZONES, rollCards, rollRelic, TANKS } from '../src/data.js';
+import { rollGads, ZONES, rollCards, rollRelic, TANKS, UPS, famCount } from '../src/data.js';
 const N = +process.argv[2] || 6, coop = process.argv[3] !== 'solo', heat = +process.argv[4] || 0, skill = +(process.argv[5] ?? 0.7);
 const LAG = 0.06, dt = 1 / 60;
 const agg = {}; setSkill(skill);
+const best = (b, l) => l.map((id) => [UPS[id].r * 0.8 + (famCount(b)[UPS[id].f] || 0) * 0.6 + Math.random(), id]).sort((a, c) => c[0] - a[0])[0][1]; // берёт редкое и своё
 function shopAndGo(w, S) { // экраны между боями
   const p = w.my; if (S.done === w.phase + w.run.path.length + w.run.zone) return; S.done = w.phase + w.run.path.length + w.run.zone;
   if (w.phase === 'map' || w.phase === 'zones') return w.vote(w.options()[Math.floor(Math.random() * w.options().length)]);
-  if (w.phase === 'loot') { const t = w.node.t; w.give(rollCards(p.b, 3, { coop, min: t === 'boss' ? 1 : 0 })[0]); if (t !== 'fight') w.give(rollRelic(p.b, coop)); if (w.run.fights === 1 || Math.random() < 0.15) w.give(rollGads(p.b, 1)[0]); while (p.scrap > 45) { p.scrap -= 45; w.give(rollCards(p.b, 1, { coop })[0]); } if (p.hp < p.st.maxHp * 0.6 && p.scrap > 20) { p.scrap -= 20; w.heal(p, p.st.maxHp * 0.35); } }
+  if (w.phase === 'loot') { const t = w.node.t; w.give(best(p.b, rollCards(p.b, 3, { coop, min: t === 'boss' ? 1 : 0 }))); if (t !== 'fight') w.give(rollRelic(p.b, coop)); if (w.run.fights === 1 || Math.random() < 0.15) w.give(rollGads(p.b, 1)[0]); while (p.scrap > 45) { p.scrap -= 45; w.give(rollCards(p.b, 1, { coop })[0]); } if (p.hp < p.st.maxHp * 0.6 && p.scrap > 20) { p.scrap -= 20; w.heal(p, p.st.maxHp * 0.35); } }
   if (w.phase === 'rest') w.heal(p, p.st.maxHp * 0.5);
   if (w.phase === 'event') w.give(rollCards(p.b, 1, { coop })[0]);
   w.ready();
@@ -19,10 +20,10 @@ let wins = 0; const t0 = Date.now();
 for (let g = 0; g < N; g++) {
   const Q = [[], []]; let now = 0, bytes = 0; const mk = (me) => new World({ me, coop, send: (t, d) => { if (!coop) return; const s = JSON.stringify([t, d]); bytes += s.length; Q[1 - me].push([now + LAG, s]); } });
   const A = mk(0), B = coop ? mk(1) : null, ws = coop ? [A, B] : [A]; const keys = Object.keys(TANKS);
-  ws.forEach((w, i) => { w.players.forEach((p) => (p.active = coop || p.i === 0)); w.my.tank = keys[(g * 2 + i + (+process.env.TANK || 0)) % keys.length]; w.recalc(w.my); w.sendBuild(); });
+  ws.forEach((w, i) => { w.players.forEach((p) => (p.active = coop || p.i === 0)); w.my.tank = keys[process.env.TANK ? (g * 2 + i + +process.env.TANK) % keys.length : Math.floor(Math.random() * keys.length)]; w.recalc(w.my); w.sendBuild(); });
   const S = [{}, {}]; A.startRun(heat, 1000 + g + (+process.env.SEED || 0)); let last = '', t1 = 0, snap = 0;
   const log = [];
-  while (now < 1500 && A.phase !== 'over') {
+  while (now < 2100 && A.phase !== 'over') {
     now += dt; if (coop) for (const i of [0, 1]) { while (Q[i].length && Q[i][0][0] <= now) { const [t, d] = JSON.parse(Q[i].shift()[1]); if (t === 'p') ws[i].unpack(d, 1 - i); else if (t === 'e') ws[i].unpackEnemies(d); else ws[i].on(t, d, 1 - i); } }
     ws.forEach((w, i) => { let inp = { mx: 0, my: 0, ax: 0, ay: 0 }; if (w.phase === 'fight') inp = bot(w, S[i]); else if (w.phase !== 'clear' && w.phase !== 'go' && w.run) shopAndGo(w, S[i]); w.update(dt, inp); for (const k of ['x', 'y', 'hp', 'scrap']) if (!Number.isFinite(w.my[k])) throw new Error('NaN ' + k + ' ' + w.phase); });
     if (coop && (snap += dt) > 1 / 25) { snap = 0; ws.forEach((w) => w.send('p', w.pack())); if (A.phase === 'fight') A.send('e', A.packEnemies()); }

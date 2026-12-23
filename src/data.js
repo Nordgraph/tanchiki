@@ -1,6 +1,13 @@
 // Все цифры и тексты игры: танки, враги, детали, реликвии, проклятия, события, карта забега.
+import { parse, describe } from './fx.js';
+import { FAM, OLD, PARTS } from './content/parts.js';
+import { RELICS2, CURSES2, GADS2, PERKS2 } from './content/loot.js';
+import { TANKS2, CLASS, OLDC } from './content/tanks.js';
+import { EVENTS2 } from './content/events.js';
+import { PLACES, MUTS2, OBJ2 } from './content/places.js';
+export { FAM, CLASS };
 export const T = 2, W = 32, H = 22, WW = W * T, HH = H * T;
-export const PROTO = 2;
+export const PROTO = 3;
 export const PCOL = ['#ff7a2f', '#19c3b2'];
 
 export function rng(seed) {
@@ -147,7 +154,7 @@ export const CURSES = {
   c_tight: { n: 'Тугой затвор', d: 'Стреляешь на 15% реже', i: 'padlock' },
   c_target: { n: 'Мишень на борту', d: 'Получаешь на 20% больше урона', i: 'archery-target' },
 };
-export const RARITY = ['Обычная', 'Редкая', 'Эпическая'];
+export const RARITY = ['Обычная', 'Редкая', 'Эпическая', 'Легендарная'];
 
 // ---------- ангар: постоянная прокачка за жетоны ----------
 export const PERKS = {
@@ -185,8 +192,8 @@ export const EN = {
   boss6: { n: 'Луноход', boss: 1, hp: 1, spd: 4.4, r: 3.3, pref: 11, range: 60, cd: 1, bspd: 12, dmg: 11, cost: 0, scrap: 110, from: 99 },
 };
 // прочность босса зависит от акта, а не от того, кто выпал
-export const BOSS_HP = [8000, 30000, 78000, 160000];
-export const AFFIX = { fast: 'Шальной', ring: 'Кольцевой', regen: 'Живучий', split: 'Матрёшка' };
+export const BOSS_HP = [8000, 28000, 95000, 230000];
+export const AFFIX = { fast: 'Шальной', ring: 'Кольцевой', regen: 'Живучий', split: 'Матрёшка', big: 'Громила', guard: 'Опекун', thorn: 'Колючий', blast: 'Взрывной', cloak: 'Призрачный', fire: 'Огненный', acid: 'Ядовитый', frost: 'Морозный', hom: 'Липучий', twin: 'Двойной', aim: 'Меткий', mines: 'Сапёр', rage: 'Бешеный', jump: 'Прыгучий', storm: 'Грозовой', revive: 'Бессмертный' };
 
 export const ZONES = [
   { n: 'Пески', sub: 'Ржавая пустыня' },
@@ -198,9 +205,7 @@ export const ZONES = [
   { n: 'Луна', sub: 'Конечная станция', d: 'Танк скользит, осколки летят высоко' },
 ];
 Object.assign(ZONES[0], { d: 'Глина и бочки' }); Object.assign(ZONES[1], { d: 'Ледяные блоки и прорубь' });
-// забег: четыре акта, в каждом одна зона из набора, дальше бесконечность
-export const ACTS = [[0, 3], [1, 4], [2, 5], [6]];
-export const actPool = (a) => ACTS[a] || [0, 1, 2, 3, 4, 5];
+['cactus', 'mountains', 'factory', 'palm-tree', 'modern-city', 'cargo-ship', 'moon-orbit'].forEach((i, k) => Object.assign(ZONES[k], { i, act: [0, 1, 2, 0, 1, 2, 3][k], hz: k === 6 ? 'slick' : '' }));
 export const OBJ = {
   clear: { n: 'Зачистка', d: 'Выбейте все волны' },
   capture: { n: 'Захват', d: 'Держите точку. Вдвоём захват идёт быстрее' },
@@ -256,14 +261,41 @@ export const EVENTS = [
     c: [{ t: 'Отдать 35% прочности', e: { hp: -0.35, up: 2 } }, { t: 'Положить 45 шестерёнок', need: 45, e: { scrap: -45, up: 2 } }, { t: 'Отойти от весов', e: {} }] },
 ];
 
+// ---------- большой набор из content/: строки превращаются в те же записи, что и выше ----------
+const rows = (s) => s.trim().split('\n').map((x) => x.split('|')), star = (n) => (n[0] === '*' ? { n: n.slice(1), coop: 1 } : { n });
+for (const k in OLD) UPS[k].f = OLD[k];
+for (const f in PARTS) rows(PARTS[f]).forEach(([r, max, n, i, fx], k) => { const co = r[0] === '*'; UPS[f + k] = { r: +(co ? r.slice(1) : r), n, d: describe(fx), i, max: +max, f, fx, ...(co && { coop: 1 }) }; });
+rows(RELICS2).forEach(([n, i, fx], k) => (RELICS['r_' + k] = { ...star(n), d: describe(fx), i, fx }));
+rows(CURSES2).forEach(([n, i, fx], k) => (CURSES['c_' + k] = { n, d: describe(fx), i, fx }));
+rows(GADS2).forEach(([n, i, cd, fx], k) => (GADS['g_' + k] = { n, d: describe(fx), i, cd: +cd, fx }));
+rows(PERKS2).forEach(([n, i, max, c, fx], k) => (PERKS['k' + k] = { n, d: describe(fx) + (max > 1 ? ' за уровень' : ''), i, max: +max, cost: [...Array(+max)].map((_, j) => Math.round(c * Math.pow(1.55, j))), fx }));
+for (const k in OLDC) TANKS[k].c = OLDC[k];
+for (const [k, name, real, c, cost, hp, speed, dmg, rate, bspd, spread, life, pellets, boom, ex, abCd, abName, act, fx, txt] of rows(TANKS2)) {
+  const t = (TANKS[k] = { name, real, c, cost: +cost, hp: +hp, speed: +speed, dmg: +dmg, rate: +rate, bspd: +bspd, spread: +spread, life: +life, pellets: +pellets, boom: +boom, abCd: +abCd, abDur: 0, abName, do: act, ab: describe(act) + '.', fx, txt }); for (const e of ex ? ex.split(',') : []) { const [a, b] = e.split('='); t[a] = +b; }
+}
+for (const [n, d, a, b, c, coop] of EVENTS2) EVENTS.push({ id: 'e' + EVENTS.length, n, d, ...(coop && { coop: 1 }), c: [a, b, c].map(([t, e, need, needCurse]) => ({ t, e, ...(need && { need }), ...(needCurse && { needCurse }) })) });
+for (const k in MUTS2) MUTS[k] = { n: MUTS2[k][0], d: MUTS2[k][1], ...MUTS2[k][2] };
+Object.assign(OBJ, OBJ2);
+// враг: «Имя|прочность|скорость|размер|дистанция|дальность|темп|скорость снаряда|урон|цена|движение|оружие|черты|модель»
+const traits = (s) => Object.fromEntries((s || '').split(/,(?=[a-z])(?!\d)/).filter(Boolean).map((x) => { const [k, v] = x.split(':'); return [k, v || 1]; }));
+const foe = (k, s, from, zi) => { const [n, hp, spd, r, pref, range, cd, bspd, dmg, cost, mv, wp, tr, look] = s.split('|'), [w, a] = wp.split(':'); EN[k] = { n, hp: +hp, spd: +spd, r: +r, pref: +pref, range: +range, cd: +cd, bspd: +bspd, dmg: +dmg, cost: +cost, scrap: Math.max(1, Math.round(+cost)), from, mv, wp: w, wa: (a || '').split(',').map((x) => (isNaN(x) ? x : +x)), tr: traits(tr), look, zi, ...(mv === 'fly' && { fly: 1 }), ...(tr.includes('shield') && { sh: 1 }) }; };
+PLACES.forEach(([n, sub, d, act, hz, i, pal, floor, steel, brick, decor, en, boss]) => {
+  const z = ZONES.length; ZONES.push({ n, sub, d, act, hz, i, pal, floor, steel, brick, decor }); en.forEach((e, j) => foe('z' + z + 'ab'[j], e, 98, z));
+  const [bn, spd, r, pref, a, b, look] = boss.split('|'); EN['boss' + z] = { n: bn, boss: 1, hp: 1, spd: +spd, r: +r, pref: +pref, range: 60, cd: 1, bspd: 12, dmg: [9, 10, 11, 11][act], cost: 0, scrap: [45, 55, 65, 110][act], from: 99, moves: [a.split(','), b.split(',')], look };
+});
+foe('ace', 'Туз|1050|6.4|1.25|10|22|1.6|16|11|0|strafe|fan:5,.16|dodge|w2.2x1.9 wedge.6 #2b2a30,#e0b23a T:hat G:1.4,.14,2 star lamps', 99); foe('runner', 'Перевозчик|150|7.6|1.2|0|0|9|0|0|0|flee|none|drop|w2.8x1.7 high.9 #d8a03a,#2b2a30 T:none G:none windows lamps', 99); foe('carrier', 'Авианосец|620|2.6|2|14|0|5|0|0|0|fly|spawn|armor|t3.8x2.2 flat.5 #6a7a8a,#d8342b T:tall G:.8,.1,2 propeller lamps flag float', 99);
+export const ACTS = [0, 1, 2, 3].map((a) => ZONES.map((_, i) => i).filter((i) => ZONES[i].act === a));
+export const actPool = (a) => ACTS[a] || [...ACTS[1], ...ACTS[2]];
+export const bossHp = (zi) => BOSS_HP[ZONES[zi].act];
+
 // ---------- карта зоны ----------
 export function genMap(seed, zone) {
   const r = rng(seed * 31 + zone * 977 + 5);
-  const objs = r.shuffle(['capture', 'nests', 'clear', 'convoy', 'survive', 'clear', 'convoy', 'capture', 'survive', 'nests']);
+  const objs = r.shuffle(['clear', 'clear', ...Object.keys(OBJ).filter((k) => k !== 'boss')]);
   const mk = (t) => {
     const n = { t, seed: r.int(1e9), to: [] };
-    if (t === 'fight') { n.obj = objs.pop() || 'clear'; if (r() < 0.5) n.mut = r.pick(Object.keys(MUTS)); }
-    if (t === 'elite') n.obj = 'clear';
+    if (t === 'fight') { n.obj = objs.pop() || 'clear'; if (r() < 0.55) n.mut = r.pick(Object.keys(MUTS)); }
+    if (t === 'elite') { n.obj = 'clear'; if (r() < 0.35) n.mut = r.pick(Object.keys(MUTS).filter((k) => k !== 'elites')); }
     if (t === 'boss') n.obj = 'boss';
     if (t === 'event') n.ev = r.int(1e6);
     return n;
@@ -282,47 +314,57 @@ export function genMap(seed, zone) {
 }
 
 // ---------- характеристики игрока из сборки ----------
-export function calcStats(tank, b, perks = {}) {
-  const t = TANKS[tank], n = (k) => b[k] || 0, pk = (k) => perks[k] || 0;
-  let maxHp = t.hp + n('hp') * 25 + pk('hp') * 8;
+const NOPE = parse('');
+export const famCount = (b) => { const c = {}; for (const k in b) if (UPS[k]) c[UPS[k].f] = (c[UPS[k].f] || 0) + b[k]; return c; };
+// все эффекты сборки разом: s цифры, c условные цифры, t действия
+export function collect(tank, b, perks = {}, extra = '') {
+  const o = { s: {}, c: [], t: [] }, put = (src, n, key) => { const f = src ? parse(src) : NOPE; for (const k in f.s) o.s[k] = (o.s[k] || 0) + f.s[k] * n; for (const c of f.c) o.c.push({ w: c.w, s: Object.fromEntries(Object.entries(c.s).map(([k, v]) => [k, v * n])) }); for (const t of f.t) o.t.push({ ...t, m: n, id: key + t.id }); };
+  put(TANKS[tank].fx, 1, 't'); for (const k in b) { const u = info(k); if (u?.fx && !GADS[k]) put(u.fx, b[k], k); } for (const k in perks) if (PERKS[k]?.fx) put(PERKS[k].fx, perks[k], k); put(extra, 1, 'x');
+  const fc = famCount(b); for (const f in fc) { if (fc[f] >= 3) put(FAM[f].b3, 1, f); if (fc[f] >= 6) put(FAM[f].b6, 1, f); } return o;
+}
+const cut = (v) => 100 / (100 + Math.max(-70, v));
+export function calcStats(tank, b, perks = {}, F = collect(tank, b, perks)) {
+  const t = TANKS[tank], n = (k) => b[k] || 0, pk = (k) => perks[k] || 0, s = (k) => F.s[k] || 0, up = (k, lo = 0.25) => Math.max(lo, 1 + s(k) / 100);
+  let maxHp = t.hp + n('hp') * 25 + pk('hp') * 8 + s('hp');
   if (n('r_glass')) maxHp *= 0.5;
   if (n('c_rust')) maxHp *= 0.75;
-  const twin = n('twin');
+  const twin = n('twin'), pow = up('pow'), boom = t.boom || n('boom') || s('boom') > 0 ? ((t.boom || 1) + 0.7 * n('boom') + s('boom')) * (n('r_powder') ? 1.35 : 1) * up('boomr') : 0;
   return {
-    maxHp: Math.round(maxHp),
-    speed: t.speed * (1 + 0.1 * n('speed')) * (n('c_sugar') ? 0.85 : 1),
-    dmg: t.dmg * (1 + 0.2 * n('dmg') + 0.04 * pk('dmg')) * (1 + 0.7 * n('giant')) * Math.pow(0.75, twin) * (n('r_glass') ? 1.8 : 1),
-    rate: t.rate * (1 + 0.15 * n('rate')) * Math.pow(0.8, n('giant')) * (n('c_tight') ? 0.85 : 1),
-    bspd: t.bspd * (1 + 0.25 * n('barrel')),
-    life: t.life * (1 + 0.05 * n('barrel')),
-    spread: t.spread * Math.pow(0.75, n('barrel')) + (n('c_drunk') ? 0.16 : 0),
-    pellets: t.pellets, barrels: (t.barrels || 1) + twin, pierce: (t.pierce || 0) + n('pierce'), hb: t.hb || 0.85,
-    br: 0.2 + 0.16 * n('giant') + (t.boom ? 0.1 : 0),
-    boom: t.boom || n('boom') ? ((t.boom || 1) + 0.7 * n('boom')) * (n('r_powder') ? 1.35 : 1) : 0,
-    crit: 0.05 + 0.1 * n('crit') + (n('r_horseshoe') ? 0.08 : 0),
-    critMul: n('r_horseshoe') ? 3 : 2,
-    abCd: t.abCd * Math.pow(0.85, n('cool')),
-    dashCd: 2.4 * Math.pow(0.8, n('turbine')) * (n('c_leak') ? 2 : 1),
-    dashes: n('r_boots') ? 2 : 1,
-    magnet: 4 + 5 * n('magnet'),
-    scrapMul: (1 + 0.25 * n('magnet')) * (n('r_purse') ? 1.6 : 1) * (n('c_hole') ? 0.5 : 1),
-    regen: n('regen'),
-    taken: n('c_target') ? 1.2 : 1,
+    maxHp: Math.max(20, Math.round(maxHp * up('hpm', 0.3))),
+    speed: t.speed * Math.min(1.9, Math.max(0.5, 1 + 0.1 * n('speed') + s('spd') / 100)) * (n('c_sugar') ? 0.85 : 1),
+    dmg: t.dmg * Math.max(0.3, 1 + 0.2 * n('dmg') + 0.04 * pk('dmg') + s('dmg') / 100) * (1 + 0.7 * n('giant')) * Math.pow(0.75, twin) * (n('r_glass') ? 1.8 : 1),
+    rate: t.rate * Math.max(0.4, 1 + 0.15 * n('rate') + s('rate') / 100) * Math.pow(0.8, n('giant')) * (n('c_tight') ? 0.85 : 1),
+    bspd: Math.min(90, t.bspd * (1 + 0.25 * n('barrel')) * up('bspd', 0.5)),
+    life: t.life * (1 + 0.05 * n('barrel')) * up('life', 0.6),
+    spread: t.spread * Math.pow(0.75, n('barrel')) * (s('acc') > 0 ? cut(s('acc')) : 1) + (n('c_drunk') ? 0.16 : 0) + Math.max(0, -s('acc')) * 0.0016,
+    pellets: t.pellets, barrels: (t.barrels || 1) + twin + s('barrel'), pierce: (t.pierce || 0) + n('pierce') + s('pierce'), hb: t.hb || 0.85,
+    br: (0.2 + 0.16 * n('giant') + (t.boom ? 0.1 : 0)) * up('size'), boom,
+    crit: 0.05 + 0.1 * n('crit') + (n('r_horseshoe') ? 0.08 : 0) + s('crit') / 100,
+    critMul: (n('r_horseshoe') ? 3 : 2) + s('critx') / 100,
+    abCd: t.abCd * Math.pow(0.85, n('cool')) * cut(s('cool')),
+    dashCd: 2.4 * Math.pow(0.8, n('turbine')) * (n('c_leak') ? 2 : 1) * cut(s('dash')),
+    dashes: (n('r_boots') ? 2 : 1) + s('dashes'),
+    magnet: (4 + 5 * n('magnet')) * up('mag'),
+    scrapMul: (1 + 0.25 * n('magnet') + s('scrap') / 100) * (n('r_purse') ? 1.6 : 1) * (n('c_hole') ? 0.5 : 1),
+    regen: n('regen') + s('regen'),
+    taken: (n('c_target') ? 1.2 : 1) * Math.max(0.35, 1 + s('taken') / 100),
+    ric: n('ric') + s('ric'), hom: (n('homing') ? 4 : 0) + 3 * s('hom'), drone: n('drone') + s('drone'), saw: n('saw') + s('saw'), aura: (n('r_uran') ? 1 : 0) + s('aura'), pow, boomr: (n('r_powder') ? 1.35 : 1) * up('boomr'),
+    burn: 0.4 * n('burn') + s('burn') / 100, burnm: up('burnm'), frost: n('frost') + s('frost'), gads: (n('r_mag') ? 2 : 1) + s('gads'), gcool: Math.pow(0.8, n('pouch')) * cut(s('gcool')), heal: up('heal'), hearts: up('hearts', 0), dodge: Math.min(0.45, 0.12 * n('slope') + s('dodge') / 100), ram: up('ram'), luck: s('luck'), price: Math.max(0.45, 1 + s('price') / 100), lives: s('lives'), reroll: s('reroll'),
   };
 }
 
 // Выбор деталей: k штук, luck поднимает редкость, min минимальная редкость
 export function rollCards(b, k, { coop, luck = 0, min = 0 } = {}, rand = Math.random) {
-  const out = [];
+  const out = [], fc = famCount(b); // к собранной школе тянет сильнее: сборки складываются
   const ok = (id) => (b[id] || 0) < UPS[id].max && (coop || !UPS[id].coop) && !out.includes(id);
   for (let i = 0; i < k; i++) {
     const x = rand();
-    let r = x < 0.08 + 0.05 * luck ? 2 : x < 0.42 + 0.09 * luck ? 1 : 0;
+    let r = x < 0.012 + 0.012 * luck ? 3 : x < 0.09 + 0.05 * luck ? 2 : x < 0.43 + 0.09 * luck ? 1 : 0;
     r = Math.max(r, min);
     let pool = Object.keys(UPS).filter((id) => UPS[id].r === r && ok(id));
     if (!pool.length) pool = Object.keys(UPS).filter(ok);
     if (!pool.length) break;
-    out.push(pool[Math.floor(rand() * pool.length)]);
+    const w = pool.map((id) => (b[id] ? 1.6 : 1) * (1 + 1.1 * Math.min(4, fc[UPS[id].f] || 0))); let y = rand() * w.reduce((q, v) => q + v, 0), j = 0; while (j < w.length - 1 && (y -= w[j]) > 0) j++; out.push(pool[j]);
   }
   return out;
 }

@@ -4,6 +4,7 @@ import { Net, newCode } from './net.js';
 import { PROTO, TANKS, PERKS, EN, OBJ, MUTS, UPS, RELICS, info, PCOL } from './data.js';
 import { initAudio, play, setMusic, setVol, vol } from './audio.js';
 import * as ui from './ui.js';
+import { HAZ } from './foes.js';
 import * as touch from './touch.js';
 const T = touch.T;
 
@@ -21,7 +22,7 @@ const G = {
   refresh() { if (!this.world || this.world.phase === 'lobby') { ui.menu(this); this.showTanks(); } },
   showTanks() { const w = this.world, t = [null, null], me = w ? w.me : this.guest ? 1 : 0; t[me] = save.tank; if (w && w.ally.active) t[1 - me] = w.ally.tank; view.showLobby(true, t); },
   setName(v) { save.name = v.trim().slice(0, 14); persist(); this.syncMe(); },
-  pickTank(k) { if (!save.open.includes(k)) { if (save.tokens < TANKS[k].cost) { play('no'); return ui.toast(`Нужно ${TANKS[k].cost} жетонов`, `У тебя ${save.tokens}. Их дают за каждый забег.`); } save.tokens -= TANKS[k].cost; save.open.push(k); play('card'); ui.toast(`${TANKS[k].name} твой!`); } save.tank = k; persist(); this.syncMe(); this.refresh(); },
+  pickTank(k) { if (!save.open.includes(k)) { if (save.tokens < TANKS[k].cost) { play('no'); return ui.toast(`Нужно ${TANKS[k].cost} жетонов`, `У тебя ${save.tokens}. Их дают за каждый забег.`); } save.tokens -= TANKS[k].cost; save.open.push(k); play('card'); ui.toast(`${TANKS[k].name} твой!`); } save.tank = k; this.tab = TANKS[k].c; persist(); this.syncMe(); this.refresh(); },
   setHeat(h) { save.heat = h; persist(); if (this.world) this.world.heat = h; this.net?.send('heat', h); this.refresh(); },
   buyPerk(k) { const l = save.perks[k] || 0, c = PERKS[k].cost[l]; if (c === undefined || c > save.tokens) return false; save.tokens -= c; save.perks[k] = l + 1; persist(); this.syncMe(); return true; },
   syncMe(s = true) { const w = this.world; if (!w) return; const p = w.my; if (w.phase !== 'lobby') return; Object.assign(p, { name: save.name || (w.me ? 'Кент' : 'Командир'), tank: save.tank, perks: save.perks }); w.recalc(p); if (s) w.sendBuild(); },
@@ -75,7 +76,7 @@ function onUi(t, d) {
   const w = G.world || this; if (!G.world) return;
   if (t === 'phase') {
     const f = d === 'fight'; phaseT = performance.now(); document.body.classList.toggle('ingame', d !== 'lobby'); document.body.classList.toggle('play', f || d === 'clear');
-    if (f) { view.build(w); ui.hudOn(G); G.S = null; const n = w.node, z = w.run.zi; setMusic(n.obj === 'boss' ? 'boss' : 'fight', z); if (n.obj === 'boss') ui.toast(EN['boss' + z].n, '', true); else ui.toast(n.t === 'elite' ? 'Элита' : OBJ[n.obj].n, (n.mut ? `${MUTS[n.mut].n}. ${MUTS[n.mut].d}. ` : '') + OBJ[n.obj].d); if (n.obj === 'boss') play('roar'); M.ax = w.my.x + 8; M.ay = w.my.y; auto.t = auto.n = 0; } else if (d === 'clear') { play('win'); setMusic('map', w.run.zi); } else {
+    if (f) { view.build(w); ui.hudOn(G); G.S = null; const n = w.node, z = w.run.zi; setMusic(n.obj === 'boss' ? 'boss' : 'fight', z); if (n.obj === 'boss') ui.toast(EN['boss' + z].n, '', true); else ui.toast(n.t === 'elite' ? 'Элита' : OBJ[n.obj].n, (n.mut ? `${MUTS[n.mut].n}. ${MUTS[n.mut].d}. ` : '') + OBJ[n.obj].d + (w.haz && HAZ[w.haz] && !n.mut ? `. Осторожно: ${HAZ[w.haz].toLowerCase()}` : '')); if (n.obj === 'boss') play('roar'); M.ax = w.my.x + 8; M.ay = w.my.y; auto.t = auto.n = 0; } else if (d === 'clear') { play('win'); setMusic('map', w.run.zi); } else {
       ui.hudOff(); setMusic(d === 'over' ? 'menu' : 'map', w.run ? w.run.zi : 0);
       if (d === 'zones' || (d === 'go' && w.run.opts)) ui.zones(G); else if (d === 'map' || d === 'go') ui.map(G); else if (d === 'over') { play(w.result?.win ? 'win' : 'lose'); const r = w.run, n = r.zone * 5 + r.layer + (w.result?.win ? 1 : 0), tok = r.paid ? 0 : Math.round(2 + n * 1.6 + r.zone * 4 + (w.result?.win ? 12 : 0) + w.heat * 2); save.tokens += tok; r.paid = true; const best = n > save.best; if (best) save.best = n; if (w.result?.win && w.heat >= save.maxHeat && save.maxHeat < 5) { save.maxHeat = w.heat + 1; ui.toast(`Открыта жара ${save.maxHeat}`); } persist(); ui.over(G, tok, best); } else if (d === 'lobby') G.refresh(); else ui.stage(G);
     }

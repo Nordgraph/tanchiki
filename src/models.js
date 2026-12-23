@@ -1,6 +1,8 @@
 // Игрушечные танки из кода: коробочки, цилиндры, скруглённые края. Всё смотрит вдоль +X.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { forge, tank, GARAGE, FUN } from './forge.js';
+import { EN } from './data.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const col = new THREE.Color();
@@ -93,7 +95,7 @@ const DEF = {
   drone: (c) => ({ body: [B(0.42, 0.18, 0.42, c, 0, 0, 0), S(0.1, '#c5fff6', 0.18, -0.02, 0, { glow: 2 }), ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => C(0.2, 0.2, 0.04, INK, a * 0.3, 0.1, b * 0.3))], turret: [], barrel: [], ty: 0 }),
 };
 const cache = {};
-export function geo(k, c = '') { return (cache[k + c] ||= (() => { const d = DEF[k](c); return { body: merge(d.body), turret: d.turret.length ? merge(d.turret) : null, barrel: d.barrel.length ? merge(d.barrel) : null, ty: d.ty, rotor: d.rotor }; })()); }
+export function geo(k, c = '') { return (cache[k + c] ||= (() => { const e = k.startsWith('e_') && EN[k.slice(2)]?.look, d = DEF[k] ? DEF[k](c) : e ? forge(e) : FUN[k] ? FUN[k](c) : tank(c, GARAGE[k]); return { body: merge(d.body), turret: d.turret.length ? merge(d.turret) : null, barrel: d.barrel.length ? merge(d.barrel) : null, ty: d.ty, rotor: d.rotor }; })()); }
 
 const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.08 });
 export const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -109,4 +111,4 @@ export class Tank {
   tint(hex, k) { this.mat.emissive.set(hex); this.mat.emissiveIntensity = k; }
   dispose() { this.root.removeFromParent(); this.mat.dispose(); }
 }
-export { fin, B, C, S, merge };
+export { fin, B, C, S, G, merge, run, tracks, star, lamps, shade, INK, RUB, STEEL, CREAM, LAMP };
