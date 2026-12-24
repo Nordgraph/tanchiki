@@ -1,0 +1,23 @@
+// Снимки всех экранов интерфейса, чтобы смотреть глазами. node test/look2.mjs [обычный|большой|телефон|...]
+import { chromium } from 'playwright-core';
+import path from 'node:path';
+const out = path.join(import.meta.dirname, 'shots'), url = 'http://localhost:5190/', only = process.argv[2];
+const b = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio'] });
+const old = JSON.stringify({ name: 'Норд', tank: 't34', open: ['t34', 'sherman', 'tiger', 'duck'], tokens: 46, maxHeat: 2, heat: 1, perks: { hp: 2 } });
+const go = async (n, w, h, o = {}) => {
+  const p = await (await b.newContext({ viewport: { width: w, height: h }, ...o })).newPage(); let er = 0; p.on('pageerror', (e) => er++ < 2 && console.log('ОШИБКА', n, e.stack.slice(0, 400)));
+  await p.addInitScript((s) => { if (!localStorage.tanchiki2) localStorage.setItem('tanchiki2', s); }, old);
+  const snap = (k) => p.screenshot({ path: path.join(out, `u-${n}-${k}.jpg`), type: 'jpeg', quality: 86 }), tap = (s) => p.evaluate((s) => document.querySelector(s).click(), s);
+  const bad = async (k) => { const r = await p.evaluate(() => { const W = innerWidth, H = innerHeight, s = document.querySelector('#screen'), l = [...document.querySelectorAll('#screen button,#screen h2,#screen .panel,#screen .bar>span,#screen .who>span,#modal .panel,#modal button')].filter((e) => e.offsetParent && !e.closest('.tanks,.sells')); return { край: l.filter((e) => { const r = e.getBoundingClientRect(); return r.left < -1 || r.right > W + 1 || r.top < -1; }).map((e) => e.id || e.className || e.tagName).slice(0, 5), текст: l.filter((e) => e.tagName === 'BUTTON' && e.scrollWidth > e.clientWidth + 3 && !e.matches('.duo,.node,.dk')).map((e) => e.id || e.className).slice(0, 5), прокрутка: Math.max(0, s.scrollHeight - H) }; }); if (r.край.length || r.текст.length || r.прокрутка > 2) console.log(n, k, JSON.stringify(r)); };
+  if (n === 'обычный') { await p.route('**/game.js*', async (q) => { await new Promise((z) => setTimeout(z, 1200)); q.continue(); }); await p.goto(url, { waitUntil: 'commit' }); await p.waitForSelector('#load p'); await p.waitForTimeout(800); await snap('0-загрузка'); }
+  else await p.goto(url);
+  await p.waitForFunction(() => !document.querySelector('#load'), null, { timeout: 15000 }); await p.waitForTimeout(2600); await snap('1-меню'); await bad('меню');
+  await tap('#tk'); await p.waitForTimeout(1100); await snap('2-танки'); await bad('танки'); await tap('#back'); await tap('#hang'); await p.waitForTimeout(150); await snap('3-прокачка'); await bad('прокачка'); await tap('#cl'); await tap('#opt'); await p.waitForTimeout(150); await snap('4-настройки'); await bad('настройки'); await tap('#cl');
+  await tap('#mk'); await p.waitForTimeout(500); await snap('5-комната'); await bad('комната'); await tap('#leave'); await tap('#solo'); await p.waitForTimeout(500); await snap('6-карта'); await bad('карта');
+  await tap('.node.can'); await p.waitForFunction(() => game.world.phase === 'fight', null, { timeout: 9000 }); await p.waitForTimeout(900); await snap('7-бой');
+  const ph = async (k, f) => { await p.evaluate((f) => { const w = game.world; if (w.my.hp <= 0) { w.my.state = 'ok'; w.my.hp = 60; } w.my.b = { gun0: 3, barrel: 2, fire0: 1, ice1: 2, r_wire: 1, g_17: 1 }; w.my.scrap = 240; w.recalc(w.my); w.my.dmg = 5230; w.my.kills = 21; w.ally.dmg = 3110; w.ally.kills = 12; new Function('w', f)(w); }, f); await p.waitForTimeout(650); await snap(k); await bad(k); };
+  await ph('8-деталь', "w.run.fights = 2; w.node = { t: 'fight', obj: 'clear', to: [] }; w.setPhase('loot'); game.S.gads = null; game.S.buyer = 0; game.S.sells = 3;"); await ph('9-лавка', "w.node = { t: 'shop', to: [] }; w.setPhase('shop');"); await tap('#sl'); await p.waitForTimeout(100); await snap('10-продажа'); await ph('11-мастерская', "w.node = { t: 'rest', to: [] }; w.setPhase('rest');"); await ph('12-событие', "w.node = { t: 'event', ev: 2, to: [] }; w.setPhase('event');");
+  await ph('13-зоны', "w.run.layer = 4; w.setPhase('zones', { opts: [5, 17, 30] });"); await ph('14-победа', "w.result = { win: true }; w.setPhase('over', { win: true });"); await ph('15-поражение', "w.run.layer = 2; w.result = { win: false }; w.setPhase('over', { win: false });");
+};
+const L = { обычный: [1280, 720], большой: [2560, 1440], fullhd: [1920, 1080], телефон: [844, 390, { hasTouch: true, isMobile: true }], маленький: [667, 375, { hasTouch: true, isMobile: true }] };
+await Promise.all(Object.entries(L).filter(([k]) => !only || k === only).map(([k, a]) => go(k, ...a).catch((e) => console.log('упало', k, e.message.slice(0, 300))))); console.log('снято'); await b.close();

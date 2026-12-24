@@ -43,7 +43,7 @@ const G = {
   link() { return location.href.split('#')[0] + '#' + this.code; },
   solo() { initAudio(); big(); this.mkWorld(0, false, save.mate); this.world.startRun(save.heat); },
   // жетоны капают после каждой комнаты, вместе со снимком забега. run.tok помнит, сколько уже выдано
-  bank(end) { const w = this.world, r = w.run, win = end && w.result?.win, n = r.zone * 5 + (end ? r.layer + (win ? 1 : 0) : r.layer + 1), sum = Math.round(n * 1.6 + r.zone * 4 + (end ? 2 + w.heat * 2 : 0) + (win ? 12 : 0)), d = Math.max(0, sum - (r.tok || 0)); r.tok = (r.tok || 0) + d; save.tokens += d; if (d && !end) ui.toast(`+${d} ${ui.plural(d, 'жетон', 'жетона', 'жетонов')}`, `Всего ${save.tokens}, тратить в меню на танки и ангар`); return r.tok; },
+  bank(end) { const w = this.world, r = w.run, win = end && w.result?.win, n = r.zone * 5 + (end ? r.layer + (win ? 1 : 0) : r.layer + 1), sum = Math.round(n * 1.6 + r.zone * 4 + (end ? 2 + w.heat * 2 : 0) + (win ? 12 : 0)), d = Math.max(0, sum - (r.tok || 0)); r.tok = (r.tok || 0) + d; save.tokens += d; if (d && !end) ui.toast(`+${d} ${ui.plural(d, 'жетон', 'жетона', 'жетонов')}`, `Всего ${save.tokens}, тратить в меню на танки и прокачку`); return r.tok; },
   // забег: снимок на каждой развилке, стирается, когда забег кончился
   keepRun() { const w = this.world; save.runs[this.net ? 'duo' : 'solo'] = w.snapshot(); save.at = Date.now(); persist(); },
   dropRun() { delete save.runs[this.net ? 'duo' : 'solo']; save.at = Date.now(); persist(); },
@@ -52,7 +52,7 @@ const G = {
   importCode(c) {
     try { c = c.trim(); if (!c.startsWith('T2.')) return false; return this.merge(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(c.slice(3)), (q) => q.charCodeAt(0))))); } catch { return false; }
   },
-  // слить два прогресса: танки и ангар складываются, жетоны считаются от заработанного, чтобы траты не возвращались
+  // слить два прогресса: танки и прокачку складываются, жетоны считаются от заработанного, чтобы траты не возвращались
   merge(d) {
     if (!Array.isArray(d?.o)) return false; const n = (v, m) => Math.max(0, Math.min(m, Math.floor(+v) || 0)), was = JSON.stringify(save);
     const open = [...new Set(d.o)].filter((k) => Object.hasOwn(TANKS, k)), perks = {}; for (const k in d.p || {}) if (Object.hasOwn(PERKS, k)) perks[k] = n(d.p[k], PERKS[k].max);
@@ -133,7 +133,7 @@ addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return; const w = G.world, f = w && (w.phase === 'fight' || w.phase === 'clear');
   if (e.code === 'Escape' && !M.menu && G.page === 'tanks' && (!w || w.phase === 'lobby')) return G.go('home');
   if (e.code === 'Escape') { if (M.menu) G.closeMenu(); else openMenu(); return; }
-  if (CODE[e.code]) keys.add(CODE[e.code]); if (!f) return; if (e.code === 'Space') { inp.dash = true; e.preventDefault(); } if (e.code === 'KeyE') inp.ability = true; if (e.code === 'KeyF' && !e.repeat) inp.gad = true; if (e.code === 'KeyQ') ping(); if (e.code.startsWith('Arrow') || e.code === 'Tab') e.preventDefault();
+  if (CODE[e.code]) keys.add(CODE[e.code]); if (!f) return; if (e.code === 'Space') { inp.dash = true; e.preventDefault(); } if (e.code === 'KeyE') inp.ability = true; if (e.code === 'KeyF' && !e.repeat) inp.gad = true; if (e.code === 'KeyQ') ping(); if (e.code === 'KeyH' && !e.repeat && !e.ctrlKey) ui.keysToggle(); if (e.code.startsWith('Arrow') || e.code === 'Tab') e.preventDefault();
 });
 addEventListener('keyup', (e) => { if (CODE[e.code]) keys.delete(CODE[e.code]); if (e.code === 'KeyE') inp.ability = false; });
 addEventListener('blur', () => { keys.clear(); inp.fire = inp.ability = false; });
@@ -176,6 +176,13 @@ function demoFrame(dt) {
   view.g.clearRect(0, 0, view.w, view.h);
   if (demo.t > 3) { demo.n += dt < 0.045 ? -1 : 2; demo.n = Math.max(0, demo.n); if (demo.n > 240) demo.slow = true; } // слабый комп: вместо боя подиум
 }
+// ---------- экран загрузки: уходит, когда шрифты и картинки на месте и сцена уже нарисована ----------
+const load = document.querySelector('#load'), step = (p, t) => { load.style.setProperty('--p', p); if (t) load.querySelector('p').textContent = t; }; let shown = 0, ready = false, t0 = performance.now(); step(0.55, 'Завожу моторы');
+Promise.all([document.fonts.ready, ...[`img/t/${save.tank}.webp`, 'img/u/tiger.webp', 'img/turret.webp'].map((u) => { const i = new Image(); i.src = u; return i.decode().catch(() => {}); })]).then(() => { ready = true; step(0.8, 'Выезжаем'); });
+function loaded() { // зовётся после каждого кадра, пока экран загрузки на месте
+  if (!load.isConnected || load.classList.contains('off') || ++shown < 4 || (!ready && performance.now() - t0 < 6000)) return;
+  step(1); document.body.classList.add('intro'); load.classList.add('off'); setTimeout(() => load.remove(), 700); setTimeout(() => document.body.classList.remove('intro'), 1500);
+}
 // ---------- цикл ----------
 let lastT = performance.now(), sp = 0, se = 0, hiddenRun = false; const auto = { t: 0, n: 0 };
 function sim(dt) {
@@ -194,7 +201,7 @@ function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.1, Math.max(0.0001, (now - lastT) / 1000)); lastT = now; const w = G.world;
   if (w && !view.inLobby && !T.on) { const a = view.aim(M.mx, M.my); if (a) { M.ax = a[0]; M.ay = a[1]; } }
   sim(dt); const W = G.world;
-  if (W && W.phase !== 'lobby' && W.run?.fights && W.gridV !== undefined && view.L && !view.inLobby) { if (T.on) { [M.mx, M.my] = view.scr(M.ax, M.ay, 1); M.mouse = T.has; } else M.mouse = true; view.frame(W, dt, M); if (T.on && playing()) touch.draw(view.g, view.w, view.h, PCOL[W.me]); ui.hudTick(G); } else if ((!W || W.phase === 'lobby') && G.page !== 'tanks' && !demo.slow) demoFrame(dt); else { view.time += dt; if (!view.inLobby && (!W || W.phase === 'lobby' || !W.run?.fights)) G.showTanks(); view.g.clearRect(0, 0, view.w, view.h); if (view.inLobby) view.frameLobby(dt); } if (W) ui.statTick(G); motors(W, dt);
+  if (W && W.phase !== 'lobby' && W.run?.fights && W.gridV !== undefined && view.L && !view.inLobby) { if (T.on) { [M.mx, M.my] = view.scr(M.ax, M.ay, 1); M.mouse = T.has; } else M.mouse = true; view.frame(W, dt, M); if (T.on && playing()) touch.draw(view.g, view.w, view.h, PCOL[W.me]); ui.hudTick(G); } else if ((!W || W.phase === 'lobby') && G.page !== 'tanks' && !demo.slow) demoFrame(dt); else { view.time += dt; if (!view.inLobby && (!W || W.phase === 'lobby' || !W.run?.fights)) G.showTanks(); view.g.clearRect(0, 0, view.w, view.h); if (view.inLobby) view.frameLobby(dt); } if (W) ui.statTick(G); motors(W, dt); loaded();
   // не тянет: сами упрощаем картинку
   if (playing()) { auto.t += dt; auto.n++; if (auto.t > 5) { if (auto.n / auto.t < 38 && save.q > 0) { G.setQ(save.q - 1); ui.toast('Упростил картинку, чтобы не тормозило'); } auto.t = auto.n = 0; } }
 }

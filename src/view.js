@@ -99,12 +99,13 @@ export class View {
   // ---------- лобби ----------
   buildLobby() {
     const l = this.lobby, wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
-    const g = merge([C(9.5, 10, 0.8, '#d98c4a', 0, -0.4, 0, { s: 48 }), C(9.2, 9.2, 0.06, '#e8b077', 0, 0.02, 0, { s: 48 }), ...[-1, 1].flatMap((s) => [C(2.3, 2.6, 0.5, '#f3e6c8', s * 3.3, 0.25, 0, { s: 36 }), C(2.1, 2.1, 0.08, s < 0 ? PCOL[0] : PCOL[1], s * 3.3, 0.52, 0, { s: 36 })]), ...[...Array(26)].map((_, i) => { const a = i / 26 * TAU; return B(0.5, 0.5, 0.5, i % 2 ? '#f3e6c8' : '#2b2a30', cos(a) * 9, 0.28, sin(a) * 9, { ry: -a }); })]);
+    const g = merge([C(9.5, 10, 0.8, '#1d2a5e', 0, -0.4, 0, { s: 48 }), C(9.2, 9.2, 0.06, '#2c3e80', 0, 0.02, 0, { s: 48 }), ...[...Array(26)].map((_, i) => { const a = i / 26 * TAU; return B(0.5, 0.5, 0.5, i % 2 ? '#ffcb2e' : '#111838', cos(a) * 9, 0.28, sin(a) * 9, { ry: -a }); })]);
     const m = new THREE.Mesh(g.p, wood); m.receiveShadow = m.castShadow = true; l.add(m); this.lt = [null, null];
+    this.stand = [-1, 1].map((s, i) => { const q = new THREE.Mesh(merge([C(2.3, 2.6, 0.5, '#f3f0e6', s * 3.3, 0.25, 0, { s: 36 }), C(2.1, 2.1, 0.08, PCOL[i], s * 3.3, 0.52, 0, { s: 36 })]).p, wood); q.receiveShadow = q.castShadow = true; l.add(q); return q; });
   }
   showLobby(on, tanks) { // tanks: [ключ|null, ключ|null]
     this.lobby.visible = on; this.arena.visible = this.world.visible = !on; this.inLobby = on; if (!on) return;
-    this.applyLook({ ...LOOK[0], bg: '#f0a35e' }); this.scene.fog = null;
+    this.applyLook({ ...LOOK[0], bg: '#18224c' }); this.scene.fog = null; this.stand.forEach((q, i) => { q.visible = !!tanks[i]; }); this.solo = tanks[0] && tanks[1] ? 0 : tanks[1] ? 3.3 : -3.3;
     tanks.forEach((k, i) => { if (this.lt[i]?.k === k) return; this.lt[i]?.dispose(); this.lt[i] = null; if (k) { const t = (this.lt[i] = new Tank(k, PCOL[i], 1.45 * (TANKS[k].size || 1))); t.k = k; t.spin = 0.8; this.lobby.add(t.root); } });
   }
   applyLook(L, night, fog) { this.L = L; const bg = night ? '#0b0f1c' : L.bg; this.scene.background = new THREE.Color(bg); this.scene.fog = new THREE.Fog(bg, ...(fog ? [27, 43] : L.fog)); this.sun.color.set(night ? '#8fa8ff' : L.sun); this.sun.intensity = night ? 0.35 : L.sunI; this.hemi.color.set(night ? '#6f86c8' : L.sky); this.hemi.groundColor.set(L.low); this.hemi.intensity = night ? 0.3 : L.hemi; this.scene.environmentIntensity = night ? 0.08 : 0.34; this.heads.forEach((h) => (h.intensity = night ? 420 : 0)); }
@@ -304,7 +305,8 @@ export class View {
     this.comp.render(); this.overlay(w, dt, ui);
   }
   frameLobby(dt) {
-    const t = this.time, wide = this.cam.aspect > 1.15; this.cam.position.set(wide ? -2.2 : 0, wide ? 7.2 : 10, wide ? 19.5 : 24); this.cam.lookAt(wide ? -2.2 : 0, wide ? 0.9 : -3.5, 0); this.cam.setViewOffset(this.w, this.h, wide ? -this.w * (this.h < 520 ? 0.3 : 0.12) : 0, wide && this.h < 520 ? this.h * 0.2 : 0, this.w, this.h);
+    const t = this.time, wide = this.cam.aspect > 1.15; const x0 = this.solo; this.cam.position.set(x0, wide ? 6.4 : 10, wide ? (this.h < 520 ? 23 : x0 ? 17 : 24) : 24); this.cam.lookAt(x0, wide ? 0.9 : -3.5, 0); this.cam.setViewOffset(this.w, this.h, wide ? -this.w * 0.26 : 0, wide ? this.h * (this.h < 520 ? 0.12 : 0.17) : this.h * 0.1, this.w, this.h); // танк в правой половине, над описанием
+   
     this.sun.target.position.set(0, 0, 0); this.sun.position.set(-14, 26, 16);
     this.lt.forEach((q, i) => { if (!q) return; const x = i ? 3.3 : -3.3; q.pose(x, 0, (i ? 2.3 : 0.9) + sin(t * 0.5 + i) * 0.35 - (this.lobA || 0), (i ? 2.1 : 1.1) + sin(t * 0.9 + i * 2) * 0.6 - (this.lobA || 0), 0.56 + (q.spin > 0 ? q.spin * q.spin * 5 : 0)); q.spin = max(0, q.spin - dt * 2.4); });
     this.comp.render(); this.cam.clearViewOffset();
