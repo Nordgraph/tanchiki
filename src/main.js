@@ -12,7 +12,7 @@ import * as touch from './touch.js';
 const T = touch.T;
 
 // Сохранение. Настройки общие, а прогресс свой у гостя и свой у аккаунта Google. Прогресс первой версии игры остался под ключом «tanchiki», новая его не читает.
-const KEY = 'tanchiki2', conf = { sfx: 0.7, mus: 0.45, eng: 0.7, q: T.on ? 1 : 2, shake: 0.3, aim: 1, hud: 1, mate: true, priv: false };
+const KEY = 'tanchiki2', conf = { sfx: 0.7, mus: 0.45, eng: 0.7, q: T.on ? 1 : 2, shake: 0.3, aim: 1, hud: 1, mate: true, priv: false, full: false };
 const okRun = (r) => { try { return r && r.v === 1 && ZONES[r.run.zi] && TANKS[r.me.tank] && r.run.map.length ? r : undefined; } catch { return undefined; } }, read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const fresh0 = () => ({ tank: 't34', open: Object.keys(TANKS).filter((k) => !TANKS[k].cost), tokens: 0, perks: {}, heat: 0, maxHeat: 0, best: 0, at: 0, runs: {} });
 const prog = (o) => { const f = fresh0(), p = {}; for (const k in f) p[k] = o?.[k] ?? f[k]; p.open = [...new Set([...f.open, ...p.open.filter((k) => TANKS[k])])]; p.perks = { ...p.perks }; refund(p); if (!TANKS[p.tank]) p.tank = 't34'; p.runs = { solo: okRun(p.runs?.solo), duo: okRun(p.runs?.duo) }; return JSON.parse(JSON.stringify(p)); };
@@ -34,6 +34,8 @@ const G = {
     const c = this.code; this.rooms?.close(); this.rk = k; this.list = []; this.rooms = !k ? null : new Rooms(k === 'look' ? { on: (l, ok) => { this.list = l; ui.roomList(this, ok); } } : { info: () => ({ v: PROTO, c, n: save.name, t: save.tank, h: save.heat }) });
   },
   enter(c) { this.code = c; this.guest = true; this.page = 'home'; history.replaceState(null, '', '#' + c); this.join(); }, // код в адресе: обновил страницу, вернулся в ту же комнату
+  // полный экран. Esc в нём отдаём игре (пауза, закрыть окно), выйти можно кнопкой или долгим Esc. Включил раз: дальше игра разворачивается сама
+  full(on) { save.full = on; persist(); if (on) toFull(); else document.exitFullscreen?.().catch(() => {}); },
   setPriv(v) { save.priv = v; persist(); this.refresh(); },
   kick() { const n = this.net; n.send('kick', 1); setTimeout(() => { if (this.net !== n) return; n.close(); this.createRoom(); }, 300); }, // новая комната с новым кодом: по старому выгнанный не вернётся
   go(p) { this.page = p; this.look = null; this.refresh(); scrollTo(0, 0); },
@@ -168,7 +170,9 @@ let pingT = 0; function ping() { const n = performance.now(); if (n - pingT < 70
 let phaseT = -1e9, sleptAt = 0;
 touch.init({ playing, ping, menu: openMenu, inp });
 // на весь экран и боком (Android; на iPhone браузер этого не даёт, там просто повернуть)
-function big() { if (!T.on) return; navigator.wakeLock?.request('screen').catch(() => {}); if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); }
+function toFull() { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => navigator.keyboard?.lock?.(['Escape'])).catch(() => {}); }
+document.addEventListener('fullscreenchange', () => { if (!T.on && !document.fullscreenElement && save.full && !document.hidden) { save.full = false; persist(); } });
+function big() { if (!T.on) { if (save.full && !document.fullscreenElement) toFull(); return; } navigator.wakeLock?.request('screen').catch(() => {}); if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); }
 // палец ещё давит на огонь, а под ним уже карточка: первые полсекунды экрана нажатия не считаем
 addEventListener('click', (e) => { if (T.on && performance.now() - phaseT < 500 && e.target.closest?.('#screen')) { e.stopPropagation(); e.preventDefault(); } }, true);
 addEventListener('click', (e) => { const c = e.target.closest?.('.chip[title]'); if (c && T.on) { const [n, ...d] = c.title.split(': '); ui.toast(n, d.join(': ')); } });
