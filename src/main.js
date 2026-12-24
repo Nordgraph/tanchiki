@@ -1,7 +1,7 @@
 import { World } from './sim.js';
 import { View } from './view.js';
 import { Net, newCode } from './net.js';
-import { PROTO, TANKS, PERKS, EN, OBJ, MUTS, UPS, RELICS, ZONES, ACTS, info, rollCards, PCOL } from './data.js';
+import { PROTO, TANKS, PERKS, refund, EN, OBJ, MUTS, UPS, RELICS, ZONES, ACTS, info, rollCards, PCOL } from './data.js';
 import { bot } from './bot.js';
 import { initAudio, engine, play, setMusic, setVol, vol } from './audio.js';
 import * as ui from './ui.js';
@@ -15,7 +15,7 @@ const T = touch.T;
 const KEY = 'tanchiki2', conf = { sfx: 0.7, mus: 0.45, eng: 0.7, q: T.on ? 1 : 2, shake: 0.3, aim: 1, hud: 1, mate: true };
 const okRun = (r) => { try { return r && r.v === 1 && ZONES[r.run.zi] && TANKS[r.me.tank] && r.run.map.length ? r : undefined; } catch { return undefined; } }, read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const fresh0 = () => ({ tank: 't34', open: Object.keys(TANKS).filter((k) => !TANKS[k].cost), tokens: 0, perks: {}, heat: 0, maxHeat: 0, best: 0, at: 0, runs: {} });
-const prog = (o) => { const f = fresh0(), p = {}; for (const k in f) p[k] = o?.[k] ?? f[k]; p.open = [...new Set([...f.open, ...p.open.filter((k) => TANKS[k])])]; if (!TANKS[p.tank]) p.tank = 't34'; p.runs = { solo: okRun(p.runs?.solo), duo: okRun(p.runs?.duo) }; return JSON.parse(JSON.stringify(p)); };
+const prog = (o) => { const f = fresh0(), p = {}; for (const k in f) p[k] = o?.[k] ?? f[k]; p.open = [...new Set([...f.open, ...p.open.filter((k) => TANKS[k])])]; p.perks = { ...p.perks }; refund(p); if (!TANKS[p.tank]) p.tank = 't34'; p.runs = { solo: okRun(p.runs?.solo), duo: okRun(p.runs?.duo) }; return JSON.parse(JSON.stringify(p)); };
 const old = read(KEY) || Object.fromEntries(Object.entries(read('tanchiki') || {}).filter(([k]) => k in conf || k === 'name')), save = { ...conf, name: '', ...old, ...prog(old) };
 let acc = old.acc ? read(KEY + 'g') : null, guest = null; if (acc) { guest = prog(save); Object.assign(save, prog(acc)); } // acc.fid: чей это прогресс
 vol.sfx = save.sfx; vol.mus = save.mus; vol.eng = save.eng;
@@ -54,7 +54,7 @@ const G = {
   },
   // слить два прогресса: танки и прокачку складываются, жетоны считаются от заработанного, чтобы траты не возвращались
   merge(d) {
-    if (!Array.isArray(d?.o)) return false; const n = (v, m) => Math.max(0, Math.min(m, Math.floor(+v) || 0)), was = JSON.stringify(save);
+    if (!Array.isArray(d?.o)) return false; const q = refund({ perks: { ...d.p }, tokens: +d.t || 0 }); d = { ...d, p: q.perks, t: q.tokens }; const n = (v, m) => Math.max(0, Math.min(m, Math.floor(+v) || 0)), was = JSON.stringify(save);
     const open = [...new Set(d.o)].filter((k) => Object.hasOwn(TANKS, k)), perks = {}; for (const k in d.p || {}) if (Object.hasOwn(PERKS, k)) perks[k] = n(d.p[k], PERKS[k].max);
     const spent = (o, p) => o.reduce((a, k) => a + (TANKS[k]?.cost || 0), 0) + Object.entries(p).reduce((a, [k, l]) => a + (PERKS[k]?.cost.slice(0, l).reduce((x, y) => x + y, 0) || 0), 0), all = Math.max(save.tokens + spent(save.open, save.perks), n(d.t, 99999) + spent(open, perks));
     for (const k of open) if (!save.open.includes(k)) save.open.push(k); for (const k in perks) save.perks[k] = Math.max(save.perks[k] || 0, perks[k]);

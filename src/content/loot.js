@@ -164,28 +164,20 @@ export const GADS2 = `
 Бур|drill|10|big4,4
 Полный залп|missile-pod|20|missile4,1 ring12,0.7 barrage4,1`;
 // ангар: «имя|иконка|уровней|цена первого|эффект за уровень»
+// ключ|имя|иконка|уровней|цена первого|эффект за уровень. Ключи не менять: они лежат в сохранениях
 export const PERKS2 = `
-Прокачанный мотор|car-wheel|4|8|spd+2
-Скорострельные курсы|reload-gun-barrel|4|10|rate+3
-Заточка снарядов|sword-smithing|4|9|crit+2
-Тяжёлая рука|fist|4|10|critx+8
-Подготовка экипажа|graduate-cap|4|9|cool+4
-Удобные карманы|cargo-crate|4|8|gcool+5
-Полевая кухня|cooking-pot|3|12|regen+0.25
-Магнитная подкова|magnet|3|6|mag+25
-Скупердяй|wallet|4|10|scrap+5
-Свои люди на рынке|price-tag|3|12|price-4
-Полный бак|jerrycan|3|10|dash+6
-Толстая шкура|layered-armor|4|14|taken-2
-Запасные аптечки|first-aid-kit|3|8|hearts+20
-Физика за седьмой класс|black-book|4|12|pow+6
-Дальний прицел|binoculars|3|8|life+6
-Свой дрон|cctv-camera|1|45|drone+1
-Второй рывок|run|1|60|dashes+1
-Щит на дорожку|checked-shield|2|24|start:shield1
-Охотничий билет|wolf-head|4|14|?boss:dmg+5
-Реванш|angry-eyes|3|16|?low:dmg+10
-Разогретый ствол|heat-haze|3|14|?first:rate+12
-Саперные курсы|land-mine|3|12|boomr+5
-Крепкий сон|night-sleep|3|12|heal+12
-Заначка на жизнь|heart-plus|1|80|lives+1`;
+k1|Скорострельные курсы|reload-gun-barrel|4|10|rate+7
+k11|Толстая шкура|layered-armor|4|14|taken-5
+k2|Заточка снарядов|sword-smithing|3|9|crit+5
+k18|Охотничий билет|wolf-head|3|14|?boss:dmg+10
+k19|Реванш|angry-eyes|3|16|?low:dmg+15
+k6|Полевая кухня|cooking-pot|3|12|regen+0.5
+k17|Щит на дорожку|checked-shield|3|24|start:shield1
+k23|Заначка на жизнь|heart-plus|3|80|lives+1
+k0|Прокачанный мотор|car-wheel|3|8|spd+4
+k16|Второй рывок|run|3|60|dashes+1
+k4|Подготовка экипажа|graduate-cap|3|9|cool+8
+k5|Удобные карманы|cargo-crate|3|8|gcool+10
+k13|Физика за седьмой класс|black-book|3|12|pow+10
+k15|Свой дрон|cctv-camera|3|45|drone+1
+k8|Скупердяй|wallet|3|10|scrap+12`;

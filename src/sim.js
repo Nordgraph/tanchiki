@@ -52,9 +52,9 @@ export class World {
         this.reset(); this.heat = d.heat; this.run = { seed: d.seed, zone: 0, zi: rng(d.seed + 9).pick(ACTS[0]), layer: -1, idx: 0, map: genMap(d.seed, 0), path: [], fights: 0, t0: this.time };
         for (const q of this.players) {
           Object.assign(q, { b: {}, scrap: 0, kills: 0, dmg: 0, tk: 0, downs: 0, saves: 0, lives: 2, state: 'ok', sh: 0, bf: [], tdr: [], abCd: 0 });
-          this.recalc(q); q.hp = q.st.maxHp; q.scrap = 25 * (q.perks.scrap || 0); q.rerolls = (q.perks.reroll || 0) + q.st.reroll; q.xl = q.st.lives;
+          this.recalc(q); q.hp = q.st.maxHp; q.scrap = 35 * (q.perks.scrap || 0); q.rerolls = (q.perks.reroll || 0) + q.st.reroll; q.xl = q.st.lives;
         }
-        if (this.my.perks.start) this.give(rollCards({}, 1, { coop: this.coop, min: 1 })[0]);
+        for (let i = 0; i < (this.my.perks.start || 0); i++) this.give(rollCards(this.my.b, 1, { coop: this.coop, min: 1 })[0]);
         this.setPhase('map'); break;
       }
       case 'phase': this.setPhase(d.ph, d); break;
@@ -198,7 +198,7 @@ export class World {
   get crowd() { return 0.58 + 0.05 * this.depth; }
   mul() {
     const d = this.depth, h = this.heat;
-    const q = MUTS[this.node?.mut] || {}; return { hp: (1 + 0.26 * d + 0.06 * d * d + 0.0022 * d * d * d) * (1 + 0.14 * h) * this.duo(1.18, 0.78, 0.6) * (q.hp || 1), dmg: this.duo(1.1, 0.98, 0.82) * (1 + 0.085 * d) * (1 + 0.09 * h) * (q.dmg || 1), cnt: this.duo(1.25, 0.88, 0.72) * (1 + 0.06 * h) * (q.cnt || 1) * this.crowd };
+    const q = MUTS[this.node?.mut] || {}; return { hp: (1 + 0.26 * d + 0.06 * d * d + 0.0022 * d * d * d) * (1 + 0.14 * h) * this.duo(0.92, 0.72, 0.5) * (q.hp || 1), dmg: this.duo(0.82, 0.84, 0.64) * (1 + 0.085 * d) * (1 + 0.09 * h) * (q.dmg || 1), cnt: this.duo(1.1, 0.86, 0.7) * (1 + 0.06 * h) * (q.cnt || 1) * this.crowd };
   }
   mob(budget) {
     const d = this.depth, out = []; let types = Object.keys(EN).filter((k) => EN[k].from <= d); types.push(...this.locals(types.length));

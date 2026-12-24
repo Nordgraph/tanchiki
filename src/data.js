@@ -7,7 +7,7 @@ import { EVENTS2 } from './content/events.js';
 import { PLACES, MUTS2, OBJ2 } from './content/places.js';
 export { FAM, CLASS };
 export const T = 2, W = 32, H = 22, WW = W * T, HH = H * T;
-export const PROTO = 5;
+export const PROTO = 6;
 export const PCOL = ['#ff7a2f', '#19c3b2'];
 
 export function rng(seed) {
@@ -157,13 +157,13 @@ export const CURSES = {
 export const RARITY = ['Обычная', 'Редкая', 'Эпическая', 'Легендарная'];
 
 // ---------- ангар: постоянная прокачка за жетоны ----------
-export const PERKS = {
-  hp: { n: 'Заводская броня', d: 'Прочность +8 за уровень', i: 'armor-upgrade', max: 5, cost: [6, 10, 15, 22, 30] },
-  dmg: { n: 'Пристрелка', d: 'Урон +4% за уровень', i: 'heavy-bullets', max: 5, cost: [6, 10, 15, 22, 30] },
-  scrap: { n: 'Аванс', d: 'Старт с 25 шестерёнками за уровень', i: 'swap-bag', max: 3, cost: [5, 10, 18] },
-  reroll: { n: 'Связи на складе', d: 'Бесплатный переброс деталей за уровень', i: 'rolling-dices', max: 3, cost: [8, 14, 24] },
-  start: { n: 'Не с пустыми руками', d: 'Начинаешь забег со случайной редкой деталью', i: 'card-pick', max: 1, cost: [28] },
-  luck: { n: 'Фарт', d: 'Чаще попадаются редкие и эпические детали', i: 'clover', max: 3, cost: [10, 18, 28] },
+export const PERKS = { // top: элитные, качаются до 4 уровня, остальные до 3
+  dmg: { n: 'Пристрелка', d: 'Урон +10%', i: 'heavy-bullets', max: 4, cost: [10, 18, 30, 45], top: 1 },
+  hp: { n: 'Заводская броня', d: 'Прочность +20', i: 'armor-upgrade', max: 4, cost: [10, 18, 30, 45], top: 1 },
+  scrap: { n: 'Аванс', d: 'Шестерёнок на старте +35', i: 'swap-bag', max: 3, cost: [5, 10, 18] },
+  reroll: { n: 'Связи на складе', d: 'Бесплатных перебросов +1', i: 'rolling-dices', max: 3, cost: [8, 14, 24] },
+  start: { n: 'Не с пустыми руками', d: 'Редких деталей на старте +1', i: 'card-pick', max: 3, cost: [28, 43, 67] },
+  luck: { n: 'Фарт', d: 'Чаще редкие детали', i: 'clover', max: 3, cost: [10, 18, 28] },
 };
 
 // ---------- враги ----------
@@ -270,7 +270,14 @@ for (const f in PARTS) rows(PARTS[f]).forEach(([r, max, n, i, fx], k) => { const
 rows(RELICS2).forEach(([n, i, fx], k) => (RELICS['r_' + k] = { ...star(n), d: describe(fx), i, fx }));
 rows(CURSES2).forEach(([n, i, fx], k) => (CURSES['c_' + k] = { n, d: describe(fx), i, fx }));
 rows(GADS2).forEach(([n, i, cd, fx], k) => (GADS['g_' + k] = { n, d: describe(fx), i, cd: +cd, fx }));
-rows(PERKS2).forEach(([n, i, max, c, fx], k) => (PERKS['k' + k] = { n, d: describe(fx) + (max > 1 ? ' за уровень' : ''), i, max: +max, cost: [...Array(+max)].map((_, j) => Math.round(c * Math.pow(1.55, j))), fx }));
+rows(PERKS2).forEach(([k, n, i, max, c, fx]) => (PERKS[k] = { n, d: describe(fx), i, max: +max, cost: [...Array(+max)].map((_, j) => Math.round(c * Math.pow(1.55, j))), fx, ...(max > 3 && { top: 1 }) }));
+PERKS.k17.d = 'Щитов на старте боя +1'; PERKS.k19.d = 'Мало прочности: урон +15%';
+// прокачку урезали: за убранные навыки и лишние уровни возвращаем жетоны по старой цене
+const WAS = { k0: 8, k1: 10, k2: 9, k3: 10, k4: 9, k5: 8, k6: 12, k7: 6, k8: 10, k9: 12, k10: 10, k11: 14, k12: 8, k13: 12, k14: 8, k15: 45, k16: 60, k17: 24, k18: 14, k19: 16, k20: 14, k21: 12, k22: 12, k23: 80 }, WAS2 = [6, 10, 15, 22, 30];
+export function refund(p) { // p: { perks, tokens }, правит на месте
+  for (const k in p.perks) { const max = Object.hasOwn(PERKS, k) ? PERKS[k].max : 0; for (let l = Math.min(5, Math.floor(+p.perks[k]) || 0); l > max; l--) p.tokens += WAS[k] ? Math.round(WAS[k] * Math.pow(1.55, l - 1)) : k === 'hp' || k === 'dmg' ? WAS2[l - 1] : 0; if (!max) delete p.perks[k]; else p.perks[k] = Math.max(0, Math.min(max, Math.floor(+p.perks[k]) || 0)); }
+  return p;
+}
 for (const k in OLDC) TANKS[k].c = OLDC[k];
 for (const [k, name, real, c, cost, hp, speed, dmg, rate, bspd, spread, life, pellets, boom, ex, abCd, abName, act, fx, txt] of rows(TANKS2)) {
   const t = (TANKS[k] = { name, real, c, cost: +cost, hp: +hp, speed: +speed, dmg: +dmg, rate: +rate, bspd: +bspd, spread: +spread, life: +life, pellets: +pellets, boom: +boom, abCd: +abCd, abDur: 0, abName, do: act, ab: describe(act) + '.', fx, txt }); for (const e of ex ? ex.split(',') : []) { const [a, b] = e.split('='); t[a] = +b; }
@@ -288,6 +295,9 @@ PLACES.forEach(([n, sub, d, act, hz, i, pal, floor, steel, brick, decor, en, bos
   const [bn, spd, r, pref, a, b, look] = boss.split('|'); EN['boss' + z] = { n: bn, boss: 1, hp: 1, spd: +spd, r: +r, pref: +pref, range: 60, cd: 1, bspd: 12, dmg: [9, 10, 11, 11][act], cost: 0, scrap: [45, 55, 65, 110][act], from: 99, moves: [a.split(','), b.split(',')], look };
 });
 foe('ace', 'Туз|1050|6.4|1.25|10|22|1.6|16|11|0|strafe|fan:5,.16|dodge|w2.2x1.9 wedge.6 #2b2a30,#e0b23a T:hat G:1.4,.14,2 star lamps', 99); foe('runner', 'Перевозчик|150|7.6|1.2|0|0|9|0|0|0|flee|none|drop|w2.8x1.7 high.9 #d8a03a,#2b2a30 T:none G:none windows lamps', 99); foe('carrier', 'Авианосец|620|2.6|2|14|0|5|0|0|0|fly|spawn|armor|t3.8x2.2 flat.5 #6a7a8a,#d8342b T:tall G:.8,.1,2 propeller lamps flag float', 99);
+// Скорость врагов: быстрые только мелкие и гоночные, тяжёлые, крабы и строительная техника ползут, остальные средние. Боссы как были
+const FAST = new Set('scout bomber runner z12a z13a z17a z18b z22a z24a z30a z33b z34a'.split(' ')), SLOW = new Set('shield mortar heavy rocketeer z8a z11a z11b z14b z16b z17b z19a z21b z22b z23a z23b z25b z26b z27b z28b z29a z29b z30b z32b'.split(' '));
+for (const k in EN) { const e = EN[k]; if (e.boss || !e.spd || k === 'carrier' || k === 'dummy2') continue; e.spd = FAST.has(k) ? Math.min(9.5, e.spd) : SLOW.has(k) ? Math.max(2.2, Math.min(3.2, e.spd * 0.6)) : Math.max(3.6, Math.min(5.2, e.spd * 0.72)); }
 export const ACTS = [0, 1, 2, 3].map((a) => ZONES.map((_, i) => i).filter((i) => ZONES[i].act === a));
 export const actPool = (a) => ACTS[a] || [...ACTS[1], ...ACTS[2]];
 export const bossHp = (zi) => BOSS_HP[ZONES[zi].act];
@@ -329,14 +339,14 @@ export function collect(tank, b, perks = {}, extra = '') {
 const cut = (v) => 100 / (100 + Math.max(-70, v));
 export function calcStats(tank, b, perks = {}, F = collect(tank, b, perks)) {
   const t = TANKS[tank], n = (k) => b[k] || 0, pk = (k) => perks[k] || 0, s = (k) => F.s[k] || 0, up = (k, lo = 0.25) => Math.max(lo, 1 + s(k) / 100);
-  let maxHp = t.hp + n('hp') * 25 + pk('hp') * 8 + s('hp');
+  let maxHp = t.hp + n('hp') * 25 + pk('hp') * 20 + s('hp');
   if (n('r_glass')) maxHp *= 0.5;
   if (n('c_rust')) maxHp *= 0.75;
   const twin = n('twin'), pow = up('pow'), boom = t.boom || n('boom') || s('boom') > 0 ? ((t.boom || 1) + 0.7 * n('boom') + s('boom')) * (n('r_powder') ? 1.35 : 1) * up('boomr') : 0;
   return {
     maxHp: Math.max(20, Math.round(maxHp * up('hpm', 0.3))),
     speed: t.speed * Math.min(1.9, Math.max(0.5, 1 + 0.1 * n('speed') + s('spd') / 100)) * (n('c_sugar') ? 0.85 : 1),
-    dmg: t.dmg * 1.1 * Math.max(0.3, 1 + 0.2 * n('dmg') + 0.04 * pk('dmg') + s('dmg') / 100) * (1 + 0.7 * n('giant')) * Math.pow(0.75, twin) * (n('r_glass') ? 1.8 : 1),
+    dmg: t.dmg * 1.1 * Math.max(0.3, 1 + 0.2 * n('dmg') + 0.1 * pk('dmg') + s('dmg') / 100) * (1 + 0.7 * n('giant')) * Math.pow(0.75, twin) * (n('r_glass') ? 1.8 : 1),
     rate: t.rate * Math.max(0.4, 1 + 0.15 * n('rate') + s('rate') / 100) * Math.pow(0.8, n('giant')) * (n('c_tight') ? 0.85 : 1),
     bspd: Math.min(90, t.bspd * (1 + 0.25 * n('barrel')) * up('bspd', 0.5)),
     life: t.life * (1 + 0.05 * n('barrel')) * up('life', 0.6),
