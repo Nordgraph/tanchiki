@@ -88,6 +88,7 @@ const G = {
     w.on(t, d, o);
   },
   start() { big(); if (this.net?.up && this.world.ally.active) { this.world.coop = true; this.world.startRun(save.heat); } },
+  restart() { this.closeMenu(); this.again(); if (this.net) this.start(); }, // из паузы: бросить этот забег и сразу начать новый, напарника берём с собой
   again() { if (!this.net) return this.solo(); this.net.send('lobby', 1); this.toLobby(); },
   toLobby() { const w = this.world; w.phase = 'lobby'; w.run = null; w.reset(); this.syncMe(); setMusic('menu'); ui.closeModal(); M.menu = false; document.body.classList.remove('play', 'ingame'); this.refresh(); },
   leave() { this.endRange(); this.net?.close(); this.net = null; this.world = this.mate = null; this.guest = this.joined = false; this.page = 'home'; M.menu = false; ui.closeModal(); document.body.classList.remove('play', 'ingame'); if (location.hash) history.replaceState(null, '', location.pathname + location.search); setMusic('menu'); this.refresh(); },
@@ -129,6 +130,8 @@ function onUi(t, d) {
 
 // ---------- ввод ----------
 const CODE = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' };
+// Esc закрывает любое открытое окно так же, как его жёлтая кнопка. Раньше остальных клавиш: фокус может стоять в ползунке или поле
+addEventListener('keydown', (e) => { if (e.code !== 'Escape' || e.repeat) return; const b = document.querySelector('#modal:not([hidden]) #cl'); if (b) { b.click(); e.stopImmediatePropagation(); } });
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return; const w = G.world, f = w && (w.phase === 'fight' || w.phase === 'clear');
   if (e.code === 'Escape' && !M.menu && G.page === 'tanks' && (!w || w.phase === 'lobby')) return G.go('home');
