@@ -1,16 +1,22 @@
-// Весь звук синтезируется на лету: выстрелы, взрывы и музыка. Ни одного файла.
+// Выстрелы, попадания и взрывы лежат готовыми в web/snd (их просчитывает tools/sound.py), остальное и музыка синтезируются на лету.
 import { TANKS } from './data.js';
 let ac, sfx, mus, shot, noise, dly, last = {}, mode = 'menu', zone = 0, step = 0, next = 0;
 export const vol = { sfx: 0.7, mus: 0.45, eng: 0.7 };
 export function initAudio(only) {
   if (ac) { ac.resume(); return; } if (only) return;
-  ac = new AudioContext(); const c = ac.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 6; c.connect(ac.destination);
+  ac = new AudioContext(); const c = ac.createDynamicsCompressor(); c.threshold.value = -13; c.ratio.value = 4; c.attack.value = 0.012; c.release.value = 0.16; c.connect(ac.destination);
   sfx = ac.createGain(); mus = ac.createGain(); sfx.connect(c); mus.connect(c); setVol();
   dly = ac.createDelay(1); dly.delayTime.value = 0.363; const fb = ac.createGain(); fb.gain.value = 0.35; const dg = ac.createGain(); dg.gain.value = 0.3; dly.connect(fb).connect(dly); dly.connect(dg).connect(mus);
   // выстрелы и взрывы идут через перегруз и короткое эхо открытого поля
   shot = ac.createGain(); const ws = ac.createWaveShaper(), cv = ac.createConvolver(), wet = ac.createGain(), ir = ac.createBuffer(2, ac.sampleRate * 1.3, ac.sampleRate); ws.curve = Float32Array.from({ length: 513 }, (_, i) => Math.tanh(((i - 256) / 256) * 2.1)); for (let c2 = 0; c2 < 2; c2++) { const q = ir.getChannelData(c2); let lp = 0; for (let i = 0; i < q.length; i++) { const f = i / q.length; lp += (Math.random() * 2 - 1 - lp) * (0.5 - 0.42 * f); q[i] = lp * (1 - f) ** 3.2 * (i < 900 ? i / 900 : 1); } } cv.buffer = ir; wet.gain.value = 0.3; shot.connect(ws); ws.connect(sfx); ws.connect(cv).connect(wet).connect(sfx);
   noise = ac.createBuffer(1, ac.sampleRate * 1.5, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  next = ac.currentTime + 0.1; setInterval(tick, 40);
+  next = ac.currentTime + 0.1; setInterval(tick, 40); for (const n of SND) fetch(`snd/${n}.mp3?1`).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((b) => (smp[n] = b)).catch(() => { /* без файла сыграет простой звук */ });
+}
+const SND = ['auto1', 'auto2', 'small1', 'small2', 'mid1', 'mid2', 'big1', 'big2', 'huge', 'hit1', 'hit2', 'boom1', 'boom2', 'blast1', 'blast2', 'ric1', 'ric2', 'hitme'], smp = {};
+// готовый звук: чем дальше, тем тише и глуше
+function hitS(n, v, { pan = 0, rate = 1, far = 1, t = ac.currentTime } = {}) {
+  const b = smp[n] || smp[n + (Math.random() < 0.5 ? 1 : 2)]; if (!b) return false; const s = ac.createBufferSource(), g = ac.createGain(), p = ac.createStereoPanner(); s.buffer = b; s.playbackRate.value = rate * R(0.95, 1.06); g.gain.value = v; p.pan.value = pan; let o = s;
+  if (far < 0.85) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500 + 12000 * far * far; o = o.connect(f); } o.connect(g).connect(p).connect(sfx); s.start(t); return true;
 }
 export function setVol() { if (sfx) { sfx.gain.value = vol.sfx * 0.9; mus.gain.value = vol.mus * 0.5; } }
 export const setMusic = (m, z = 0) => { mode = m; zone = z; };
@@ -31,11 +37,16 @@ function clank(f, v, d, { t = ac.currentTime, pan = 0, out = sfx } = {}) { [1, 1
 // выстрел из пушки: щелчок волны, удар в грудь, гул ствола, раскат, потом затвор и гильза. z калибр 0..1
 function cannon(v, pan, z, auto, foe) {
   const o = { pan, out: shot }, t = ac.currentTime, w = R(0.93, 1.07);
+  if (hitS(auto ? 'auto' : z > 0.92 ? 'huge' : z > 0.5 ? 'big' : z > 0.18 ? 'mid' : 'small', v * (auto ? 0.62 : 0.8 + z * 0.35), { pan, far: v / (foe ? 0.5 : 0.9), rate: auto ? 1 : 1.08 - z * 0.12 })) return lock(v, pan, z, auto, foe, t);
   if (auto) { hiss(0.014, 0.5 * v, 10000, 4500, o); hiss(0.08, 0.5 * v, 3000 * w, 300, o); tone('sine', 150 * w, 48, 0.11, 0.66 * v, o); tone('sawtooth', 92 * w, 50, 0.07, 0.2 * v, { ...o, cut: 700 }); if (!foe && every('gz', 130)) clank(R(2100, 2900), 0.014 * v, 0.07, { pan, t: t + 0.12 }); return; }
   hiss(0.02 + z * 0.02, 0.7 * v, 12000, 2600, o); tone('sine', (150 - z * 60) * w, 27, 0.24 + z * 0.42, (0.8 + z * 0.35) * v, o); tone('sawtooth', (84 - z * 26) * w, 30, 0.16 + z * 0.22, (0.3 + z * 0.12) * v, { ...o, cut: 420 }); hiss(0.16 + z * 0.3, (0.56 + z * 0.16) * v, (2500 - z * 1200) * w, 110, o);
   hiss(0.2 + z * 0.14, 0.2 * v, (430 - z * 170) * w, (360 - z * 150) * w, { ...o, type: 'bandpass', q: 7 }); // гудит ствол
   if (every(foe ? 'tf' : 'tl', 170)) { hiss(0.8 + z * 1.1, (0.1 + z * 0.08) * v, 620, 55, { ...o, a: 0.06 }); if (z > 0.3) hiss(0.7, 0.05 * v, 300, 60, { ...o, t: t + 0.32 + z * 0.1, a: 0.12 }); }
-  if (foe) return; if (z > 0.35 && v > 0.8 && mus) { const m = vol.mus * 0.5; mus.gain.cancelScheduledValues(t); mus.gain.setTargetAtTime(m * 0.45, t, 0.012); mus.gain.setTargetAtTime(m, t + 0.13, 0.14); }
+  lock(v, pan, z, auto, foe, t);
+}
+// затвор, гильза и место для выстрела в музыке
+function lock(v, pan, z, auto, foe, t) {
+  if (foe) return; if (auto) { if (every('gz', 130)) clank(R(2100, 2900), 0.014 * v, 0.07, { pan, t: t + 0.12 }); return; } if (z > 0.35 && v > 0.8 && mus) { const m = vol.mus * 0.5; mus.gain.cancelScheduledValues(t); mus.gain.setTargetAtTime(m * 0.45, t, 0.012); mus.gain.setTargetAtTime(m, t + 0.13, 0.14); }
   if (z > 0.1 && every('mc', 420)) { const q = t + 0.24 + z * 0.3; clank(R(300, 340) - z * 90, 0.05 * v, 0.09, { pan, t: q }); clank(R(1500, 1900), 0.018 * v, 0.2, { pan, t: q + 0.07 }); hiss(0.05, 0.09 * v, 1500, 800, { pan, t: q + 0.17, type: 'bandpass', q: 4 }); clank(210 - z * 50, 0.075 * v, 0.1, { pan, t: q + 0.2 }); }
 }
 // мотор, гусеницы и привод башни: звучат всё время, пока танк жив
@@ -49,13 +60,13 @@ export function engine(i, on, { k = 't34', speed = 0, turn = 0, v = 1, pan = 0 }
     e.tg = G(0, e.p); const tr = G(0, F('bandpass', 1500, 1.1, e.tg)), tl = G(0, F('bandpass', 420, 1.4, e.tg)); N(tr); N(tl); e.t1 = O('square', G(0.6, tr.gain)); e.t2 = O('square', G(0.9, tl.gain)); // лязг траков
     e.sg = G(0, e.p); e.s = O('sawtooth', F('bandpass', 900, 3, e.sg)); // привод башни
   }
-  v *= vol.eng * 1.4; const T = TANKS[k], z = Math.max(0, Math.min(1, (T.hp - 70) / 170)), hum = T.hover || T.c === 'x' && !['fridge', 'piano', 'teapot', 'pumpkin', 'dragon'].includes(k), f = (hum ? 92 : 47 - z * 17) * (1 + speed * 0.75) + Math.sin(t * 9 + i) * 0.7, S = (p, x, c = 0.07) => p.setTargetAtTime(x, t, c);
+  v *= vol.eng * 0.95; const T = TANKS[k], z = Math.max(0, Math.min(1, (T.hp - 70) / 170)), hum = T.hover || T.c === 'x' && !['fridge', 'piano', 'teapot', 'pumpkin', 'dragon'].includes(k), f = (hum ? 92 : 47 - z * 17) * (1 + speed * 0.75) + Math.sin(t * 9 + i) * 0.7, S = (p, x, c = 0.07) => p.setTargetAtTime(x, t, c);
   S(e.p.pan, pan); S(e.a.frequency, f, 0.12); S(e.b.frequency, f * 1.503, 0.12); S(e.c.frequency, f * 0.5, 0.12); S(e.d.frequency, f * 0.5, 0.12); S(e.lp.frequency, 190 + speed * 330 - z * 30, 0.12);
   S(e.g.gain, on ? (0.1 + speed * 0.13 + z * 0.03) * v * (hum ? 0.5 : 1) : 0, on ? 0.1 : 0.04); const c = 5 + speed * (17 - z * 5); S(e.t1.frequency, c); S(e.t2.frequency, c * 0.5); S(e.tg.gain, on && !hum && speed > 0.06 ? (0.035 + speed * 0.07) * v : 0, 0.05);
   S(e.s.frequency, 210 + turn * 160); S(e.sg.gain, on && turn > 0.12 ? turn * 0.035 * v : 0, 0.06);
 }
 function gun(k, i, v, pan) {
-  const T = TANKS[k]; if (!every('sh' + i, 45)) return; const z = Math.max(0, Math.min(1, (T.dmg * Math.min(2, T.pellets) - 12) / 48)); if (T.boom > 2.4) { cannon(v, pan, Math.max(0.75, z)); return; }
+  const T = TANKS[k]; if (!every('sh' + i, 45)) return; const z = Math.max(0, Math.min(1, (T.dmg * Math.min(2, T.pellets) - 12) / 78)); if (T.boom > 2.4) { cannon(v, pan, Math.max(0.75, z)); return; }
   if (['katyusha', 'buratino', 'porcupine'].includes(k)) { hiss(0.55, 0.3 * v, 700, 3600, { pan, out: shot, type: 'bandpass', q: 1.1, a: 0.02 }); hiss(0.1, 0.4 * v, 4200, 500, { pan, out: shot }); tone('sine', 120, 45, 0.2, 0.4 * v, { pan, out: shot }); return; }
   if (k === 'duck') tone('sawtooth', 560, 330, 0.12, 0.09 * v, { pan, cut: 1700 }); if (k === 'ufo') tone('sine', 1500, 260, 0.14, 0.12 * v, { pan }); if (k === 'piano') tone('triangle', [262, 330, 392, 523][Math.floor(Math.random() * 4)], 262, 0.4, 0.14 * v, { pan });
   cannon(v * (T.rate >= 4.5 ? 0.62 : 0.9), pan, z, T.rate >= 4.5);
@@ -68,11 +79,11 @@ export function play(k, d = {}, at = { v: 1, pan: 0 }) {
     case 'shot': gun(d.k, d.i, v, pan); break;
     case 'eshot': if (every('es', 55)) cannon(v * 0.5, pan, { sniper: 0.55, boss: 0.9, heavy: 0.7, tower: 0.3, scout: 0.02 }[d.k] ?? 0.2, d.k === 'scout', 1); break;
     case 'far': { const q = R(0.05, 0.11); tone('sine', R(60, 80), 26, 1.1, q * 2.2, { pan: d.pan, a: 0.03 }); hiss(1.6, q, 420, 60, { pan: d.pan, a: 0.05 }); if (Math.random() < 0.45) for (let n = 3 + Math.floor(Math.random() * 6), i = 0; i < n; i++) hiss(0.07, 0.035, 900, 260, { pan: -d.pan, t: ac.currentTime + 1.2 + i * 0.1 }); break; }
-    case 'boom': { if (!every('bm', 35)) return; const s = Math.min(1, d.r / 5), o = { pan, out: shot }; hiss(0.03, 0.5 * v, 9000, 2600, o); hiss(0.3 + s * 0.45, (0.42 + s * 0.4) * v, 2300 - s * 900, 70, o); tone('sine', 125 - s * 35, 25, 0.35 + s * 0.4, (0.5 + s * 0.4) * v, o); if (every('bt', 160)) hiss(0.9 + s, 0.1 * v, 500, 60, { ...o, a: 0.05 }); if (every('db', 120)) for (let i = 0; i < 3 + s * 4; i++) hiss(0.03, 0.09 * v * Math.random(), R(900, 2600), 500, { pan, t: ac.currentTime + 0.22 + Math.random() * 0.6 }); if (d.m && every('dm', 90)) for (let i = 0; i < 3; i++) clank(R(260, 900), 0.05 * v, R(0.1, 0.25), { pan, t: ac.currentTime + 0.05 + i * R(0.08, 0.2) }); if (d.k === 'salute') tone('triangle', R(700, 1300), 300, 0.25, 0.1 * v, p); break; }
-    case 'spark': if (every('sp', 45)) { hiss(0.03, 0.12 * v, 5000, 1800, { pan, type: 'bandpass', q: 1.5 }); clank(d.crit ? R(620, 760) : R(380, 560), (d.crit ? 0.075 : 0.04) * v, d.crit ? 0.2 : 0.1, p); } break; // снаряд в броню
-    case 'ric': if (every('rc', 70)) { const f = R(1900, 2900); tone('sine', f, f * 0.32, 0.38, 0.075 * v, p); tone('triangle', f * 1.02, f * 0.3, 0.3, 0.035 * v, p); clank(R(900, 1300), 0.03 * v, 0.08, p); } break;
+    case 'boom': { if (!every('bm', 35)) return; const s = Math.min(1, d.r / 5), o = { pan, out: shot }; if (hitS(s > 0.62 ? 'blast' : 'boom', (0.5 + s * 0.5) * v, { pan, far: v, rate: 1.2 - s * 0.3 })) { if (d.m && every('dm', 90)) for (let i = 0; i < 3; i++) clank(R(260, 900), 0.05 * v, R(0.1, 0.25), { pan, t: ac.currentTime + 0.05 + i * R(0.08, 0.2) }); break; } hiss(0.03, 0.5 * v, 9000, 2600, o); hiss(0.3 + s * 0.45, (0.42 + s * 0.4) * v, 2300 - s * 900, 70, o); tone('sine', 125 - s * 35, 25, 0.35 + s * 0.4, (0.5 + s * 0.4) * v, o); if (every('bt', 160)) hiss(0.9 + s, 0.1 * v, 500, 60, { ...o, a: 0.05 }); if (every('db', 120)) for (let i = 0; i < 3 + s * 4; i++) hiss(0.03, 0.09 * v * Math.random(), R(900, 2600), 500, { pan, t: ac.currentTime + 0.22 + Math.random() * 0.6 }); if (d.m && every('dm', 90)) for (let i = 0; i < 3; i++) clank(R(260, 900), 0.05 * v, R(0.1, 0.25), { pan, t: ac.currentTime + 0.05 + i * R(0.08, 0.2) }); if (d.k === 'salute') tone('triangle', R(700, 1300), 300, 0.25, 0.1 * v, p); break; }
+    case 'spark': if (every('sp', 45)) { if (hitS('hit', (d.crit ? 0.6 : 0.36) * v, { pan, far: v, rate: d.crit ? 0.85 : R(0.95, 1.2) })) break; hiss(0.03, 0.12 * v, 5000, 1800, { pan, type: 'bandpass', q: 1.5 }); clank(d.crit ? R(620, 760) : R(380, 560), (d.crit ? 0.075 : 0.04) * v, d.crit ? 0.2 : 0.1, p); } break; // снаряд в броню
+    case 'ric': if (every('rc', 70)) { if (hitS('ric', 0.5 * v, { pan, far: v })) break; const f = R(1900, 2900); tone('sine', f, f * 0.32, 0.38, 0.075 * v, p); tone('triangle', f * 1.02, f * 0.3, 0.3, 0.035 * v, p); clank(R(900, 1300), 0.03 * v, 0.08, p); } break;
     case 'tiledie': hiss(0.22, 0.3 * v, 1200, 160, p); for (let i = 0; i < 4; i++) hiss(0.04, 0.12 * v * Math.random(), R(700, 1600), 300, { pan, t: ac.currentTime + 0.06 + i * R(0.04, 0.09) }); break;
-    case 'hurt': if (every('hu', 60)) { tone('sine', 120, 42, 0.26, 0.5 * v, { pan, out: shot }); clank(R(150, 190), 0.17 * v, 0.34, p); hiss(0.1, 0.34 * v, 1500, 200, { pan, out: shot }); } break; // прилетело в корпус
+    case 'hurt': if (every('hu', 60)) { if (hitS('hitme', 0.75 * v, { pan })) break; tone('sine', 120, 42, 0.26, 0.5 * v, { pan, out: shot }); clank(R(150, 190), 0.17 * v, 0.34, p); hiss(0.1, 0.34 * v, 1500, 200, { pan, out: shot }); } break; // прилетело в корпус
     case 'down': tone('sawtooth', 330, 40, 0.9, 0.3, { cut: 900 }); hiss(0.9, 0.4, 900, 50); break;
     case 'revive': [392, 523, 659, 784].forEach((f, i) => tone('triangle', f, f, 0.22, 0.16, { t: ac.currentTime + i * 0.07 })); break;
     case 'dash': tone('sawtooth', 58, 150, 0.34, 0.34 * v, { pan, cut: 620, a: 0.02 }); hiss(0.3, 0.26 * v, 300, 1700, { pan, type: 'bandpass', q: 0.9, a: 0.02 }); break;
@@ -110,11 +121,23 @@ const CH = [[[0, 3, 7], [-4, 0, 3], [3, 7, 10], [-2, 2, 5]], [[0, 3, 7], [5, 8, 
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 function tick() {
   if (ac.state !== 'running') return; if (next < ac.currentTime - 0.3) next = ac.currentTime + 0.05;
-  const bpm = mode === 'boss' ? 138 : mode === 'fight' ? BPM[zone % 7] : 100, d = 60 / bpm / 4;
+  const bpm = mode === 'boss' ? 138 : mode === 'fight' ? BPM[zone % 7] : mode === 'menu' ? 94 : 100, d = 60 / bpm / 4;
   while (next < ac.currentTime + 0.14) { note(step++, next, d); next += d; }
 }
+// меню: военный марш. Барабаны, низкие струнные, медь ведёт тему через раз, вдали бахает
+const MC = [[50, 57, 62, 65], [46, 53, 58, 62], [41, 53, 57, 60], [48, 55, 60, 64], [50, 57, 62, 65], [43, 55, 58, 62], [45, 52, 57, 61], [50, 57, 62, 65]];
+const TH = [[[0, 62, 6], [6, 65, 2], [8, 69, 8]], [[0, 70, 6], [6, 69, 2], [8, 65, 8]], [[0, 65, 4], [4, 67, 4], [8, 69, 8]], [[0, 67, 11], [12, 64, 4]], [[0, 62, 6], [6, 65, 2], [8, 69, 8]], [[0, 70, 6], [6, 72, 2], [8, 74, 8]], [[0, 73, 8], [8, 69, 8]], [[0, 74, 14]]];
+function march(s, t, d) {
+  const i = s % 16, bar = (s >> 4) % 8, ch = MC[bar], lead = (s >> 7) % 2 === 1, o = mus, drum = (v, f = 92) => { tone('sine', f, 44, 0.34, v, { t, out: o }); hiss(0.06, v * 0.22, 900, 200, { t, out: o }); };
+  if (i === 0) { drum(0.62); for (const c of ch) { tone('sawtooth', hz(c), hz(c), d * 15.5, 0.042, { t, out: o, cut: 520, a: 0.18 }); tone('sawtooth', hz(c) * 1.006, hz(c) * 1.006, d * 15.5, 0.03, { t, out: o, cut: 700, a: 0.3 }); } }
+  if ([6, 8].includes(i)) drum(0.34, 78); if (i === 14 || (bar % 4 === 3 && i > 10)) drum(0.26, 110);
+  const sn = { 4: 0.17, 12: 0.17, 7: 0.045, 10: 0.06, 11: 0.05, 14: 0.05, 15: 0.07 }[i] || (bar === 7 && i > 7 ? 0.03 + (i - 7) * 0.014 : 0); if (sn) { hiss(0.12, sn, 3600, 1500, { t, out: o, type: 'bandpass', q: 0.6 }); tone('triangle', 190, 140, 0.06, sn * 0.5, { t, out: o }); }
+  if (i % 2 === 0) { const m = ch[0] + (i % 8 === 6 ? 7 : i % 8 === 4 ? 12 : 0); tone('sawtooth', hz(m), hz(m), d * 1.3, i % 4 ? 0.09 : 0.13, { t, out: o, cut: 480, a: 0.008 }); }
+  if (lead) for (const [q, m, l] of TH[bar]) if (q === i) for (const [k, v, c] of [[1, 0.075, 1250], [1.004, 0.05, 900], [0.5, 0.07, 700]]) { const g = tone('sawtooth', hz(m) * k, hz(m) * k, d * l * 1.25, v, { t, out: o, cut: c, a: 0.05 }); if (k === 1) g.connect(dly); }
+  if (i === 0 && bar % 4 === 2) { const b = smp[Math.random() < 0.5 ? 'big1' : 'blast1']; if (b) { const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), p = ac.createStereoPanner(); n.buffer = b; n.playbackRate.value = 0.72; f.type = 'lowpass'; f.frequency.value = 380; g.gain.value = 0.4; p.pan.value = R(-0.7, 0.7); n.connect(f).connect(g).connect(p).connect(o); n.start(t + d * R(2, 9)); } }
+}
 function note(s, t, d) {
-  if (vol.mus < 0.01) return; const i = s % 16, bar = (s >> 4) % 4, ch = CH[mode === 'boss' ? 2 : zone % 7][bar], r = ROOT[zone % 7] + ch[0], o = mus, F = mode === 'fight' || mode === 'boss', B = mode === 'boss';
+  if (vol.mus < 0.01) return; if (mode === 'menu') return march(s, t, d); const i = s % 16, bar = (s >> 4) % 4, ch = CH[mode === 'boss' ? 2 : zone % 7][bar], r = ROOT[zone % 7] + ch[0], o = mus, F = mode === 'fight' || mode === 'boss', B = mode === 'boss';
   if (F) {
     if (i % 4 === 0 || (B && i === 14)) { tone('sine', 130, 42, 0.17, 0.75, { t, out: o }); }
     if (i === 4 || i === 12) { hiss(0.14, 0.32, 3200, 900, { t, out: o, type: 'bandpass', q: 0.7 }); tone('triangle', 210, 130, 0.09, 0.2, { t, out: o }); }

@@ -32,7 +32,7 @@ input[type=text]{flex:1;min-width:0;padding:.55em .8em;border:3px solid var(--in
 .tanks button{padding:4px 2px;min-height:44px;border:2px solid var(--ink);border-radius:9px;background:var(--paper2);font-weight:700;font-size:14px;line-height:1.1}
 .tanks button small{display:block;font-weight:600;color:var(--mut);font-size:12px;margin-top:2px}
 .tanks button[aria-pressed=true]{background:var(--ink);color:var(--paper)}.tanks button[aria-pressed=true] small{color:var(--ye)}
-.tdesc{min-height:6.9em;font-size:15px}.tdesc b{font-weight:800}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;font-size:14px;font-weight:600}
+.tdesc{min-height:6.9em;font-size:15px}.tdesc b{font-weight:800}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;font-size:14px;font-weight:600}
 .stats i{height:10px;background:var(--paper2);border-radius:5px;overflow:hidden;display:block}.stats i::after{content:'';display:block;height:100%;width:var(--w);background:var(--ink);transition:width .25s}
 .link{display:flex;gap:8px}.link input{font-size:14px}
 .note{font-size:14px;color:var(--mut)}.note.bad{color:var(--red);font-weight:700}
@@ -125,3 +125,11 @@ body.touch .toast{font-size:18px;padding:7px 16px}body.touch .toast.big{font-siz
 }
 @media (max-height:520px) and (max-width:760px) and (orientation:landscape){.tanks{grid-template-columns:repeat(3,minmax(0,1fr));height:112px;grid-auto-rows:minmax(34px,max-content)}.tabs button{font-size:11px}.tanks button{font-size:12px;min-height:34px}.menu .panel{font-size:13px;padding:8px 10px}}
 @media (orientation:portrait){body.touch.ingame #rot{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:var(--ink);color:var(--paper);font:400 24px/1.2 var(--d);text-align:center;padding:24px}}
+/* главное меню по центру, за ним идёт бой */
+.menu.home{display:flex;flex-direction:column;align-items:center;justify-content:center;margin:0 auto;width:min(500px,100%);gap:clamp(10px,2.4vh,26px)}.menu.home h1{text-align:center;font-size:clamp(40px,8.4vh,86px);color:var(--paper);-webkit-text-stroke:10px var(--ink);paint-order:stroke fill;white-space:nowrap}.menu.home h1 span{color:var(--ye)}
+.menu.home .panel{width:100%;grid-template-columns:minmax(0,1fr)}.home .panel>.btn{width:100%;font-size:19px;padding-block:.62em}.home .panel>.btn.main{font-size:24px}.home .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.home .two .btn{width:100%;padding-inline:.4em}.home .btn small{display:block;font:600 13px/1.2 var(--t);opacity:.75}
+body.home #screen{background:radial-gradient(ellipse at center,rgba(31,24,27,.5),rgba(31,24,27,.18) 60%,rgba(31,24,27,.42))}body.home:not(.ingame){cursor:default}body.ingame #screen{background:none}
+.head{justify-content:space-between;flex-wrap:nowrap}.head h2{font-size:24px}.tok{font-weight:800}.stats b{font-weight:800}
+@media (max-height:520px) and (orientation:landscape){.menu.home{display:grid;grid-template-columns:auto minmax(0,1fr);width:min(820px,100%);grid-template-rows:1fr;align-items:center;gap:18px}.menu.home h1{grid-column:1;grid-row:1;font-size:34px;-webkit-text-stroke-width:7px;white-space:normal;width:min-content;justify-self:center}.menu.home .panel:nth-of-type(1){grid-column:2;grid-row:1;max-height:calc(100vh - 20px);overflow:auto}.home .panel>.btn{font-size:16px;padding-block:.5em}.home .panel>.btn.main{font-size:18px}.home .btn small{display:inline;margin-left:6px;font-size:12px}.head h2{font-size:18px}}
+/* большой монитор: меню крупнее */
+.menu.home,#modal .panel,.menu:not(.home) .panel{zoom:var(--hz,1)}@media (min-width:901px) and (min-height:521px){.menu:not(.home){width:min(calc(620px*var(--hz,1)),100%)}.pod{left:max(calc(620px*var(--hz,1)),46vw)}.pod>*{zoom:var(--hz,1)}}

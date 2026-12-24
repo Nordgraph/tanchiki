@@ -37,7 +37,8 @@ export class World {
   }
 
   // ================= забег =================
-  duo(two, bot, one) { return !this.coop ? one : this.withBot ? bot : two; } // сложность: вдвоём, с ботом, одному
+  duo(two, bot, one) { return !this.coop ? one : this.withBot ? bot : two; } // сложность: вдвоём, с ботом, одному. С ботом игроку должно доставаться не больше работы, чем в соло
+  crew(p) { const al = this.players[1 - p.i]; return p.lives > 0 && (!this.coop || !al.active || (!!this.withBot && !p.i && al.state !== 'ok')); } // запасные жизни: одному или когда бот сам лежит
   startRun(heat, seed = floor(random() * 1e9)) {
     this.emit('run', { heat, seed });
   }
@@ -197,7 +198,7 @@ export class World {
   get crowd() { return 0.58 + 0.05 * this.depth; }
   mul() {
     const d = this.depth, h = this.heat;
-    const q = MUTS[this.node?.mut] || {}; return { hp: (1 + 0.26 * d + 0.06 * d * d + 0.0022 * d * d * d) * (1 + 0.14 * h) * this.duo(1.18, 0.95, 0.6) * (q.hp || 1), dmg: this.duo(1.1, 1, 0.82) * (1 + 0.085 * d) * (1 + 0.09 * h) * (q.dmg || 1), cnt: this.duo(1.25, 1, 0.72) * (1 + 0.06 * h) * (q.cnt || 1) * this.crowd };
+    const q = MUTS[this.node?.mut] || {}; return { hp: (1 + 0.26 * d + 0.06 * d * d + 0.0022 * d * d * d) * (1 + 0.14 * h) * this.duo(1.18, 0.78, 0.6) * (q.hp || 1), dmg: this.duo(1.1, 0.98, 0.82) * (1 + 0.085 * d) * (1 + 0.09 * h) * (q.dmg || 1), cnt: this.duo(1.25, 0.88, 0.72) * (1 + 0.06 * h) * (q.cnt || 1) * this.crowd };
   }
   mob(budget) {
     const d = this.depth, out = []; let types = Object.keys(EN).filter((k) => EN[k].from <= d); types.push(...this.locals(types.length));
@@ -245,7 +246,7 @@ export class World {
     const d = EN[k], m = this.mul();
     let hp = d.hp * m.hp * (!d.boss && d.from < 99 ? this.crowd ** -0.8 : 1);
     const q = MUTS[this.node?.mut]; if (!aff && !d.boss && d.from < 99 && q?.elite && random() < q.elite) aff = this.affix();
-    if (d.boss) hp = bossHp(this.run.zi) * (1 + 0.14 * this.heat) * this.duo(1.1, 0.8, 0.42) * (1 + 0.9 * max(0, this.run.zone - 3));
+    if (d.boss) hp = bossHp(this.run.zi) * (1 + 0.14 * this.heat) * this.duo(1.1, 0.66, 0.42) * (1 + 0.9 * max(0, this.run.zone - 3));
     if (aff) hp = hp * (aff === 'big' ? 3.4 : 2.4) + 60;
     this.emit('es', { id: this.id(), k, x: r2(x), y: r2(y), hp: Math.round(hp), aff, born: (d.boss ? 2 : 1) + delay });
   }
@@ -315,7 +316,7 @@ export class World {
       if (this.phase === 'fight' && this.fightT > 1 && this.actives().every((p) => p.state !== 'ok')) {
         // хост ждёт секунду, вдруг кого-то поднимет реликвия
         this.deadT = (this.deadT || 0) + dt;
-        const solo = !this.ally.active, hope = this.actives().some((p) => (solo && p.lives > 0) || p.xl > 0);
+        const hope = this.actives().some((p) => this.crew(p) || p.xl > 0);
         if (this.deadT > 1.2 && !hope) { this.emit('over', { win: false }); this.deadT = 0; }
       } else this.deadT = 0;
       if (this.phase === 'clear' && this.phT > 3.2) {
@@ -387,7 +388,7 @@ export class World {
     const al = this.ally;
     p.bleed -= dt;
     if (p.xl > 0) { p.rev += dt; if (p.rev >= 1) { p.xl--; delete p.b.r_second; this.sendBuild(); return this.revive(p, 1); } return; }
-    if (!this.coop || !al.active) { // одиночка: две запасные жизни
+    if (!this.coop || !al.active || this.crew(p)) { // одиночка: две запасные жизни
       if (p.lives > 0) { p.rev += dt / 3; if (p.rev >= 1) { p.lives--; this.revive(p, 0.6); } } return;
     }
     if (al.state === 'ok' && hypot(al.x - p.x, al.y - p.y) < 3.6) p.rev += (dt / 2.4) * (al.b.medic ? 2 : 1); else p.rev = max(0, p.rev - dt * 0.3);

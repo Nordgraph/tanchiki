@@ -7,7 +7,7 @@ import { EVENTS2 } from './content/events.js';
 import { PLACES, MUTS2, OBJ2 } from './content/places.js';
 export { FAM, CLASS };
 export const T = 2, W = 32, H = 22, WW = W * T, HH = H * T;
-export const PROTO = 4;
+export const PROTO = 5;
 export const PCOL = ['#ff7a2f', '#19c3b2'];
 
 export function rng(seed) {
@@ -275,6 +275,8 @@ for (const k in OLDC) TANKS[k].c = OLDC[k];
 for (const [k, name, real, c, cost, hp, speed, dmg, rate, bspd, spread, life, pellets, boom, ex, abCd, abName, act, fx, txt] of rows(TANKS2)) {
   const t = (TANKS[k] = { name, real, c, cost: +cost, hp: +hp, speed: +speed, dmg: +dmg, rate: +rate, bspd: +bspd, spread: +spread, life: +life, pellets: +pellets, boom: +boom, abCd: +abCd, abDur: 0, abName, do: act, ab: describe(act) + '.', fx, txt }); for (const e of ex ? ex.split(',') : []) { const [a, b] = e.split('='); t[a] = +b; }
 }
+// калибр решает: большие пушки бьют реже, но намного больнее, малые легче, зато чаще. Залповым не трогаем
+for (const k in TANKS) { const t = TANKS[k]; if (t.pellets > 1) continue; const q = Math.min(3.6, Math.max(0.45, t.dmg / 22)); t.dmg = Math.round(t.dmg * q ** 0.45); t.rate = Math.round(t.rate * q ** -0.33 * 100) / 100; }
 for (const [n, d, a, b, c, coop] of EVENTS2) EVENTS.push({ id: 'e' + EVENTS.length, n, d, ...(coop && { coop: 1 }), c: [a, b, c].map(([t, e, need, needCurse]) => ({ t, e, ...(need && { need }), ...(needCurse && { needCurse }) })) });
 for (const k in MUTS2) MUTS[k] = { n: MUTS2[k][0], d: MUTS2[k][1], ...MUTS2[k][2] };
 Object.assign(OBJ, OBJ2);

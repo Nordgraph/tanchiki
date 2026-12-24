@@ -1,7 +1,8 @@
 import { World } from './sim.js';
 import { View } from './view.js';
 import { Net, newCode } from './net.js';
-import { PROTO, TANKS, PERKS, EN, OBJ, MUTS, UPS, RELICS, ZONES, info, PCOL } from './data.js';
+import { PROTO, TANKS, PERKS, EN, OBJ, MUTS, UPS, RELICS, ZONES, ACTS, info, rollCards, PCOL } from './data.js';
+import { bot } from './bot.js';
 import { initAudio, engine, play, setMusic, setVol, vol } from './audio.js';
 import * as ui from './ui.js';
 import * as cl from './cloud.js';
@@ -10,18 +11,24 @@ import { HAZ } from './foes.js';
 import * as touch from './touch.js';
 const T = touch.T;
 
-const KEY = 'tanchiki', def = { name: '', tank: 't34', open: ['scout', 'hammer'], tokens: 0, perks: {}, heat: 0, maxHeat: 0, best: 0, at: 0, sfx: 0.7, mus: 0.45, eng: 0.7, q: T.on ? 1 : 2, shake: 0.3, aim: 1, hud: 1, mate: true, runs: {} };
-let save; try { save = { ...def, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { save = { ...def }; }
-if (!TANKS[save.tank]) save.tank = 'scout'; for (const k in TANKS) if (!TANKS[k].cost && !save.open.includes(k)) save.open.push(k); vol.sfx = save.sfx; vol.mus = save.mus; vol.eng = save.eng;
-const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} }, persist = () => { store(); cl.later(); };
+// Сохранение. Настройки общие, а прогресс свой у гостя и свой у аккаунта Google. Прогресс первой версии игры остался под ключом «tanchiki», новая его не читает.
+const KEY = 'tanchiki2', conf = { sfx: 0.7, mus: 0.45, eng: 0.7, q: T.on ? 1 : 2, shake: 0.3, aim: 1, hud: 1, mate: true };
+const okRun = (r) => { try { return r && r.v === 1 && ZONES[r.run.zi] && TANKS[r.me.tank] && r.run.map.length ? r : undefined; } catch { return undefined; } }, read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const fresh0 = () => ({ tank: 't34', open: Object.keys(TANKS).filter((k) => !TANKS[k].cost), tokens: 0, perks: {}, heat: 0, maxHeat: 0, best: 0, at: 0, runs: {} });
+const prog = (o) => { const f = fresh0(), p = {}; for (const k in f) p[k] = o?.[k] ?? f[k]; p.open = [...new Set([...f.open, ...p.open.filter((k) => TANKS[k])])]; if (!TANKS[p.tank]) p.tank = 't34'; p.runs = { solo: okRun(p.runs?.solo), duo: okRun(p.runs?.duo) }; return JSON.parse(JSON.stringify(p)); };
+const old = read(KEY) || Object.fromEntries(Object.entries(read('tanchiki') || {}).filter(([k]) => k in conf || k === 'name')), save = { ...conf, name: '', ...old, ...prog(old) };
+let acc = old.acc ? read(KEY + 'g') : null, guest = null; if (acc) { guest = prog(save); Object.assign(save, prog(acc)); } // acc.fid: чей это прогресс
+vol.sfx = save.sfx; vol.mus = save.mus; vol.eng = save.eng;
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify({ ...save, ...(acc && guest), acc: !!acc })); if (acc) localStorage.setItem(KEY + 'g', JSON.stringify({ ...prog(save), fid: acc.fid })); } catch {} }, persist = () => { store(); cl.later(); };
 
 const view = new View(document.getElementById('gl'), document.getElementById('ov'));
-view.onFar = (pan) => { if (playing()) play('far', { pan: Math.max(-0.8, Math.min(0.8, pan)) }); }; view.phone = T.on; if (save.q !== 2 || T.on) view.setQuality(save.q); view.shakeK = save.shake; view.aimK = save.aim; const okRun = (r) => { try { return r && r.v === 1 && ZONES[r.run.zi] && TANKS[r.me.tank] && r.run.map.length ? r : undefined; } catch { return undefined; } }; save.runs = { solo: okRun(save.runs?.solo), duo: okRun(save.runs?.duo) };
+view.onFar = (pan) => { if (playing()) play('far', { pan: Math.max(-0.8, Math.min(0.8, pan)) }); }; view.phone = T.on; if (save.q !== 2 || T.on) view.setQuality(save.q); view.shakeK = save.shake; view.aimK = save.aim;
 const inp = { gad: false, mx: 0, my: 0, ax: 0, ay: 0, fire: false, ability: false, dash: false }, keys = new Set(), M = { mx: innerWidth / 2, my: innerHeight / 2, ax: 0, ay: 0, mouse: true, menu: false };
 
 const G = {
-  save, view, look: null, home: undefined, get touch() { return T.on; }, get netWorld() { return this.home || this.world; }, net: null, world: null, guest: false, joined: false, netState: '', warn: '', S: null,
-  refresh() { if (!this.world || this.world.phase === 'lobby') { ui.menu(this); this.showTanks(); } },
+  save, view, look: null, home: undefined, get touch() { return T.on; }, get netWorld() { return this.home || this.world; }, page: 'home', get acc() { return !!acc; }, net: null, world: null, guest: false, joined: false, netState: '', warn: '', S: null,
+  refresh() { if (!this.world || this.world.phase === 'lobby') { ui.menu(this); if (this.page === 'tanks' || demo.slow) this.showTanks(); } },
+  go(p) { this.page = p; this.look = null; this.refresh(); scrollTo(0, 0); },
   showTanks() { const w = this.world, t = [null, null], me = w ? w.me : this.guest ? 1 : 0; t[me] = this.look || save.tank; if (w && w.ally.active) t[1 - me] = w.ally.tank; view.showLobby(true, t); },
   setName(v) { save.name = v.trim().slice(0, 14); persist(); this.syncMe(); },
   // нажал на танк: свой выбирается, чужой только встаёт на подиум. Деньги списывает одна кнопка «Купить»
@@ -41,9 +48,9 @@ const G = {
   keepRun() { const w = this.world; save.runs[this.net ? 'duo' : 'solo'] = w.snapshot(); save.at = Date.now(); persist(); },
   dropRun() { delete save.runs[this.net ? 'duo' : 'solo']; save.at = Date.now(); persist(); },
   resume(k) { let r = save.runs[k]; if (!r) return; initAudio(); big(); if (k === 'solo') { this.mkWorld(0, false, save.mate); if (save.mate && !r.mate) r = { ...r, mate: Buddy.mate(r.me) }; } else if (!this.net?.up || !this.world?.ally.active) return; else this.world.coop = true; this.world.restore(r); ui.toast('С возвращением', 'Продолжаем с последней развилки'); },
-  exportCode() { return 'T1.' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ o: save.open, t: save.tokens, p: save.perks, h: save.maxHeat, b: save.best })))); },
+  exportCode() { return 'T2.' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ o: save.open, t: save.tokens, p: save.perks, h: save.maxHeat, b: save.best })))); },
   importCode(c) {
-    try { c = c.trim(); if (!c.startsWith('T1.')) return false; return this.merge(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(c.slice(3)), (q) => q.charCodeAt(0))))); } catch { return false; }
+    try { c = c.trim(); if (!c.startsWith('T2.')) return false; return this.merge(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(c.slice(3)), (q) => q.charCodeAt(0))))); } catch { return false; }
   },
   // слить два прогресса: танки и ангар складываются, жетоны считаются от заработанного, чтобы траты не возвращались
   merge(d) {
@@ -54,8 +61,8 @@ const G = {
     save.tokens = Math.max(0, all - spent(save.open, save.perks)); save.maxHeat = Math.max(save.maxHeat, n(d.h, 5)); save.best = Math.max(save.best, n(d.b, 9999));
     if (JSON.stringify(save) !== was) { store(); this.syncMe(); } return true;
   },
-  cloud() { if (cl.cloud.st === 'ok') { cl.sync(); ui.toast('Прогресс в Google', 'Сохраняется сам. Выйти можно в настройках'); } else cl.login(); },
-  cloudOut() { cl.logout(); ui.toast('Вышел из Google', 'Прогресс остался и здесь, и в Google'); },
+  cloud() { if (cl.cloud.st === 'ok') { cl.sync(); ui.toast('Аккаунт Google подключён', 'Сохраняется сам. Выйти можно в настройках'); } else cl.login(); },
+  cloudOut() { cl.logout(); if (acc) { store(); acc = null; Object.assign(save, guest); guest = null; store(); } this.look = null; this.syncMe(); this.refresh(); ui.toast('Вышел из Google', 'Прогресс аккаунта ждёт там, здесь снова гостевой'); },
   createRoom() { initAudio(); this.code = newCode(); this.guest = false; this.mkWorld(0, true); this.connect(); },
   join() { initAudio(); big(); this.joined = true; this.mkWorld(1, true); this.connect(); },
   connect() {
@@ -83,7 +90,7 @@ const G = {
   start() { big(); if (this.net?.up && this.world.ally.active) { this.world.coop = true; this.world.startRun(save.heat); } },
   again() { if (!this.net) return this.solo(); this.net.send('lobby', 1); this.toLobby(); },
   toLobby() { const w = this.world; w.phase = 'lobby'; w.run = null; w.reset(); this.syncMe(); setMusic('menu'); ui.closeModal(); M.menu = false; document.body.classList.remove('play', 'ingame'); this.refresh(); },
-  leave() { this.endRange(); this.net?.close(); this.net = null; this.world = this.mate = null; this.guest = this.joined = false; M.menu = false; ui.closeModal(); document.body.classList.remove('play', 'ingame'); if (location.hash) history.replaceState(null, '', location.pathname + location.search); setMusic('menu'); this.refresh(); },
+  leave() { this.endRange(); this.net?.close(); this.net = null; this.world = this.mate = null; this.guest = this.joined = false; this.page = 'home'; M.menu = false; ui.closeModal(); document.body.classList.remove('play', 'ingame'); if (location.hash) history.replaceState(null, '', location.pathname + location.search); setMusic('menu'); this.refresh(); },
   closeMenu() { ui.closeModal(); M.menu = false; },
   setVol(k, v) { vol[k] = save[k] = v; setVol(); persist(); },
   setShake(v) { save.shake = view.shakeK = v; persist(); },
@@ -124,6 +131,7 @@ function onUi(t, d) {
 const CODE = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' };
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return; const w = G.world, f = w && (w.phase === 'fight' || w.phase === 'clear');
+  if (e.code === 'Escape' && !M.menu && G.page === 'tanks' && (!w || w.phase === 'lobby')) return G.go('home');
   if (e.code === 'Escape') { if (M.menu) G.closeMenu(); else openMenu(); return; }
   if (CODE[e.code]) keys.add(CODE[e.code]); if (!f) return; if (e.code === 'Space') { inp.dash = true; e.preventDefault(); } if (e.code === 'KeyE') inp.ability = true; if (e.code === 'KeyF' && !e.repeat) inp.gad = true; if (e.code === 'KeyQ') ping(); if (e.code.startsWith('Arrow') || e.code === 'Tab') e.preventDefault();
 });
@@ -138,6 +146,7 @@ addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') return; if
 // чем больше монитор, тем крупнее надписи
 function hudSize() { const k = T.on ? 1 : Math.max(1, Math.min(2, innerHeight / 800)) * save.hud; view.uiK = k; document.documentElement.style.setProperty('--hz', k); }
 addEventListener('resize', hudSize); hudSize();
+addEventListener('pointerdown', () => initAudio(), { once: true }); // музыка меню с первого касания
 // покрутить танк на подиуме
 let drag = null; addEventListener('pointerdown', (e) => { if (view.inLobby && !e.target.closest?.('.panel, button, input, #modal')) { drag = [e.pointerId, e.clientX]; document.body.classList.add('drag'); } });
 addEventListener('pointermove', (e) => { if (drag?.[0] === e.pointerId) { view.lobA = (view.lobA || 0) + (e.clientX - drag[1]) * 0.012; drag[1] = e.clientX; } }); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { drag = null; document.body.classList.remove('drag'); });
@@ -153,6 +162,20 @@ addEventListener('click', (e) => { if (T.on && performance.now() - phaseT < 500 
 addEventListener('click', (e) => { const c = e.target.closest?.('.chip[title]'); if (c && T.on) { const [n, ...d] = c.title.split(': '); ui.toast(n, d.join(': ')); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { engine(0, false); engine(1, false); sleptAt = performance.now(); touch.reset(); return; } if (T.on) { initAudio(true); if (performance.now() - sleptAt > 4000) G.net?.wake?.(); } });
 
+// ---------- бой на фоне главного меню: два бота в настоящем мире, без звука и надписей ----------
+const demo = { w: null, b: null, t: 0, S: {}, n: 0, slow: false }, any = (l) => l[Math.floor(Math.random() * l.length)];
+function demoNew() {
+  let b = null; const w = new World({ me: 0, coop: false, send: (t, d) => b?.recv(t, d), fx: (t, d) => { if (t !== 'wave' && !document.hidden) view.fx(t, d, w); }, ui() {} }), pool = Object.keys(TANKS).filter((k) => TANKS[k].real && TANKS[k].c !== 'x');
+  w.my.tank = any(pool); w.recalc(w.my); b = new Buddy(w); const a = b.w; a.my.tank = w.ally.tank = any(pool); a.recalc(a.my); w.startRun(0); b.tick(0.001); const zi = any(ACTS[0]), node = { t: 'fight', obj: 'survive', seed: Math.floor(Math.random() * 1e6), to: [] };
+  for (const q of [w, a]) { Object.assign(q.run, { zone: 1, zi, layer: 1, idx: 0, fights: 3 }); q.run.map[2] = [{ ...node }]; for (let i = 0; i < 9; i++) q.give(rollCards(q.my.b, 1, { coop: true })[0]); } w.emit('phase', { ph: 'node', idx: 0 }); b.tick(0.001);
+  Object.assign(demo, { w, b, t: 0, S: {} }); if (w.phase === 'fight') view.build(w); else demo.slow = true;
+}
+function demoFrame(dt) {
+  if (!demo.w || view.inLobby || demo.w.phase !== 'fight' || (demo.t += dt) > 48) demoNew(); if (demo.slow) return G.showTanks(); const { w, b } = demo, i = bot(w, demo.S, 0.6);
+  for (const q of [w.my, b.w.my]) { q.hp = Math.max(q.hp, q.st.maxHp * 0.5); } w.update(Math.min(dt, 0.05), i); b.tick(Math.min(dt, 0.05)); view.zoom = 1.12; if (view.cam.aspect > 1.4 && !T.on) view.cam.setViewOffset(view.w, view.h, view.w * 0.25, 0, view.w, view.h); view.frame(w, dt, { ax: i.ax, ay: i.ay, mx: -99, my: -99, mouse: false }); view.cam.clearViewOffset(); // свои слева от панели, враги едут справа
+  view.g.clearRect(0, 0, view.w, view.h);
+  if (demo.t > 3) { demo.n += dt < 0.045 ? -1 : 2; demo.n = Math.max(0, demo.n); if (demo.n > 240) demo.slow = true; } // слабый комп: вместо боя подиум
+}
 // ---------- цикл ----------
 let lastT = performance.now(), sp = 0, se = 0, hiddenRun = false; const auto = { t: 0, n: 0 };
 function sim(dt) {
@@ -171,7 +194,7 @@ function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.1, Math.max(0.0001, (now - lastT) / 1000)); lastT = now; const w = G.world;
   if (w && !view.inLobby && !T.on) { const a = view.aim(M.mx, M.my); if (a) { M.ax = a[0]; M.ay = a[1]; } }
   sim(dt); const W = G.world;
-  if (W && W.phase !== 'lobby' && W.run?.fights && W.gridV !== undefined && view.L && !view.inLobby) { if (T.on) { [M.mx, M.my] = view.scr(M.ax, M.ay, 1); M.mouse = T.has; } else M.mouse = true; view.frame(W, dt, M); if (T.on && playing()) touch.draw(view.g, view.w, view.h, PCOL[W.me]); ui.hudTick(G); } else { view.time += dt; if (!view.inLobby && (!W || W.phase === 'lobby')) G.showTanks(); view.g.clearRect(0, 0, view.w, view.h); if (view.inLobby) view.frameLobby(dt); } if (W) ui.statTick(G); motors(W, dt);
+  if (W && W.phase !== 'lobby' && W.run?.fights && W.gridV !== undefined && view.L && !view.inLobby) { if (T.on) { [M.mx, M.my] = view.scr(M.ax, M.ay, 1); M.mouse = T.has; } else M.mouse = true; view.frame(W, dt, M); if (T.on && playing()) touch.draw(view.g, view.w, view.h, PCOL[W.me]); ui.hudTick(G); } else if ((!W || W.phase === 'lobby') && G.page !== 'tanks' && !demo.slow) demoFrame(dt); else { view.time += dt; if (!view.inLobby && (!W || W.phase === 'lobby' || !W.run?.fights)) G.showTanks(); view.g.clearRect(0, 0, view.w, view.h); if (view.inLobby) view.frameLobby(dt); } if (W) ui.statTick(G); motors(W, dt);
   // не тянет: сами упрощаем картинку
   if (playing()) { auto.t += dt; auto.n++; if (auto.t > 5) { if (auto.n / auto.t < 38 && save.q > 0) { G.setQ(save.q - 1); ui.toast('Упростил картинку, чтобы не тормозило'); } auto.t = auto.n = 0; } }
 }
@@ -190,6 +213,8 @@ async function fresh() {
 }
 fresh(); setInterval(fresh, 20000); document.addEventListener('visibilitychange', fresh);
 cl.start({
+  // вошли в Google: у аккаунта свой прогресс, гостевой откладываем до выхода
+  account: (fid) => { if (acc?.fid === fid) return; if (!acc) guest = prog(save); acc = { fid }; Object.assign(save, prog(null)); store(); G.look = null; G.syncMe(); if (!G.world || G.world.phase === 'lobby') G.refresh(); },
   say: (a, b) => ui.toast(a, b), state: () => ui.gbtn(),
   data: () => ({ o: save.open, t: save.tokens, p: save.perks, h: save.maxHeat, b: save.best, n: save.name, r: save.runs, a: save.at }),
   merge: (d) => { const was = JSON.stringify(save), idle = !G.world || G.world.phase === 'lobby'; G.merge(d); if (!save.name && typeof d.n === 'string') save.name = d.n.slice(0, 14); if (idle && d.a > save.at && d.r && typeof d.r === 'object') { save.runs = d.r; save.at = d.a; } if (JSON.stringify(save) !== was) { store(); if (idle) G.refresh(); } },

@@ -11,15 +11,15 @@ async function api(path, o = {}) {
   if (r.status === 401) { drop(); throw new Error('ключ истёк'); } if (!r.ok) throw new Error('Google Диск: ' + r.status); return r;
 }
 
-// забрать из облака, слить со своим, положить обратно, если есть что нового
+// файл = аккаунт: H.account переключает на его прогресс. Дальше забрать из облака, слить со своим, положить обратно, если есть что нового
 export async function sync() {
   if (!tok) return false; if (tok.x < Date.now()) { drop(); return false; } if (busy) { again = true; return false; }
   busy = true; set('busy'); let good = false;
   try {
-    file ||= (await (await api('drive/v3/files?spaces=appDataFolder&fields=files(id)&orderBy=createdTime&q=' + encodeURIComponent("name='save.json'"))).json()).files?.[0]?.id;
-    let old = ''; if (file) { old = await (await api(`drive/v3/files/${file}?alt=media`)).text(); let d = null; try { d = JSON.parse(old); } catch { /* битый файл перезапишем своим */ } if (d) H.merge(d); }
-    const now = JSON.stringify(H.data()), type = { 'Content-Type': 'application/json' };
-    if (!file) file = (await (await api('drive/v3/files?fields=id', { method: 'POST', headers: type, body: JSON.stringify({ name: 'save.json', parents: ['appDataFolder'] }) })).json()).id;
+    file ||= (await (await api('drive/v3/files?spaces=appDataFolder&fields=files(id)&orderBy=createdTime&q=' + encodeURIComponent("name='save2.json'"))).json()).files?.[0]?.id;
+    let old = ''; const had = file, type = { 'Content-Type': 'application/json' }; if (!file) file = (await (await api('drive/v3/files?fields=id', { method: 'POST', headers: type, body: JSON.stringify({ name: 'save2.json', parents: ['appDataFolder'] }) })).json()).id; H.account(file);
+    if (had) { old = await (await api(`drive/v3/files/${file}?alt=media`)).text(); let d = null; try { d = JSON.parse(old); } catch { /* битый файл перезапишем своим */ } if (d) H.merge(d); }
+    const now = JSON.stringify(H.data());
     if (now !== old) await api(`upload/drive/v3/files/${file}?uploadType=media`, { method: 'PATCH', headers: type, body: now });
     good = true; set('ok');
   } catch (e) { console.warn('облако:', e.message); if (tok) set('err'); }
@@ -34,7 +34,7 @@ export function login() {
     callback: async (r) => {
       if (!r.access_token) return; if (!google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE)) return H.say('Без галочки не сохранить', 'Разреши игре её папку на Google Диске');
       tok = { t: r.access_token, x: Date.now() + (r.expires_in - 60) * 1000 }; file = null; try { sessionStorage.setItem('tzg', JSON.stringify(tok)); } catch {}
-      if (await sync()) H.say('Прогресс в Google', 'Сохраняется сам. На другом устройстве войди так же'); else H.say('Google не ответил', 'Попробуй ещё раз чуть позже');
+      if (await sync()) H.say('Аккаунт Google подключён', 'Тут свой прогресс. На другом устройстве войди так же'); else H.say('Google не ответил', 'Попробуй ещё раз чуть позже');
     },
   });
   client.requestAccessToken({ prompt: '' });
