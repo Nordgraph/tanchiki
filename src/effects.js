@@ -74,7 +74,8 @@ export const FX = {
       case 'scrap': p.scrap = max(0, p.scrap + a[0] * n); if (a[0] < 0) this.fx('text', { x: p.x, y: p.y, s: a[0] }); break;
       case 'cd': p.abCd = max(0, p.abCd - a[0] * n); break; case 'gcd': p.gadCd = max(0, p.gadCd - a[0] * n); break; case 'dashr': p.dashN = min(p.st.dashes, p.dashN + 1); break;
       case 'turret': { const q = { x: x + (random() - 0.5) * 4, y: y + (random() - 0.5) * 4 }; if (c.act) { q.x = p.x + cos(p.t) * 2.2; q.y = p.y + sin(p.t) * 2.2; } this.collide(q, 0.6); if (this.turrets.filter((t) => t.own === p.i).length < 5) this.emit('tur', { id: this.id(), own: p.i, x: r2(q.x), y: r2(q.y), t: a[0], add: 1 }); break; }
-      case 'decoy': { const q = { x: x - cos(p.a) * 2, y: y - sin(p.a) * 2 }; this.collide(q, 0.9); this.emit('dec', { id: this.id(), x: r2(q.x), y: r2(q.y), t: a[0], own: p.i, a: r2(p.a) }); break; }
+      case 'decoy': { let q; for (const b of [PI, PI / 2, -PI / 2, 0]) { q = { x: x + cos(p.a + b) * 3.6, y: y + sin(p.a + b) * 3.6 }; this.collide(q, 0.9); if (hypot(q.x - p.x, q.y - p.y) > 2.9) break; } // рядом, а не внутри своего танка
+        this.emit('dec', { id: this.id(), x: r2(q.x), y: r2(q.y), t: a[0], own: p.i, a: r2(p.a) }); break; }
       case 'smoke': this.emit('smk', { x: r2(x), y: r2(y), r: a[0], t: a[1] }); break; case 'dome': this.emit('dome', { own: p.i, x: r2(x), y: r2(y), r: a[0], t: a[1] }); break;
       case 'drone': if (p.tdr.length < 8) for (let i = 0; i < a[0]; i++) p.tdr.push({ t: a[1] }); break;
       case 'wall': this.wallAt(p, atan2(inp.ay - p.y, inp.ax - p.x)); break;

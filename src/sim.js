@@ -493,7 +493,7 @@ export class World {
 
   updateRemote(p, dt) {
     p.shotFx = max(0, p.shotFx - dt);
-    p.tx += p.vx * dt; p.ty += p.vy * dt; const k = min(1, 16 * dt);
+    if (p.tx === undefined) return; p.tx += p.vx * dt; p.ty += p.vy * dt; const k = min(1, 16 * dt); // после перезахода ждём первую весточку
     if (hypot(p.tx - p.x, p.ty - p.y) > 8) { p.x = p.tx; p.y = p.ty; }
     p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k; p.a += adiff(p.ta || 0, p.a) * k; p.t += adiff(p.tt || 0, p.t) * k;
     p.abT = max(0, p.abT - dt);
@@ -533,7 +533,9 @@ export class World {
       if (p.dcd <= 0) { p.dcd = 0.75 / n; p.dk = ((p.dk || 0) + 1) % n; const d = this.dronePos(p, p.dk), e = this.nearest(d.x, d.y, 16, true); if (e) this.shoot(p, [this.mkB(p, d.x, d.y, atan2(e.y - d.y, e.x - d.x), 28, (7 + p.st.dmg * 0.35 + this.depth * 1.5) * p.st.pow, 0.18, 0.8, { k: 3 })]); }
     }
   }
-  dronePos(p, k) { const a = this.time * 1.8 + (k / (this.drones(p) || 1)) * TAU; return { x: p.x + cos(a) * 2.3, y: p.y + sin(a) * 2.3 }; }
+  dronePos(p, k) { // до шести на ближнем круге, остальные на дальнем и навстречу
+    const n = this.drones(p) || 1, far = k >= 6, m = far ? n - 6 : min(n, 6), R = far ? 3.9 : 2.6, a = this.time * (far ? -1.3 : 1.8) + ((far ? k - 6 : k) / m) * TAU; return { x: p.x + cos(a) * R, y: p.y + sin(a) * R };
+  }
   nearest(x, y, R, los) { let b = null, bd = R; for (const e of this.enemies) { if (e.born || e.inv) continue; const d = hypot(e.x - x, e.y - y); if (d < bd && (!los || this.free(x, y, e.x, e.y))) { bd = d; b = e; } } return b; }
 
   // ---------- снаряды ----------

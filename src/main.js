@@ -2,15 +2,15 @@ import { World } from './sim.js';
 import { View } from './view.js';
 import { Net, newCode } from './net.js';
 import { PROTO, TANKS, PERKS, EN, OBJ, MUTS, UPS, RELICS, ZONES, info, PCOL } from './data.js';
-import { initAudio, play, setMusic, setVol, vol } from './audio.js';
+import { initAudio, engine, play, setMusic, setVol, vol } from './audio.js';
 import * as ui from './ui.js';
 import { HAZ } from './foes.js';
 import * as touch from './touch.js';
 const T = touch.T;
 
-const KEY = 'tanchiki', def = { name: '', tank: 't34', open: ['scout', 'hammer'], tokens: 0, perks: {}, heat: 0, maxHeat: 0, best: 0, sfx: 0.7, mus: 0.45, q: T.on ? 1 : 2, shake: 0.3, aim: 1, runs: {} };
+const KEY = 'tanchiki', def = { name: '', tank: 't34', open: ['scout', 'hammer'], tokens: 0, perks: {}, heat: 0, maxHeat: 0, best: 0, sfx: 0.7, mus: 0.45, eng: 0.7, q: T.on ? 1 : 2, shake: 0.3, aim: 1, hud: 1, runs: {} };
 let save; try { save = { ...def, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { save = { ...def }; }
-if (!TANKS[save.tank]) save.tank = 'scout'; for (const k in TANKS) if (!TANKS[k].cost && !save.open.includes(k)) save.open.push(k); vol.sfx = save.sfx; vol.mus = save.mus;
+if (!TANKS[save.tank]) save.tank = 'scout'; for (const k in TANKS) if (!TANKS[k].cost && !save.open.includes(k)) save.open.push(k); vol.sfx = save.sfx; vol.mus = save.mus; vol.eng = save.eng;
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 
 const view = new View(document.getElementById('gl'), document.getElementById('ov'));
@@ -33,6 +33,8 @@ const G = {
   mkWorld(me, coop) { this.world = new World({ me, coop, send: (t, d) => this.net?.send(t, d, false), fx, ui: onUi }); this.world.heat = me ? 0 : save.heat; this.syncMe(false); window.game = this; },
   link() { return location.href.split('#')[0] + '#' + this.code; },
   solo() { initAudio(); big(); this.mkWorld(0, false); this.world.startRun(save.heat); },
+  // жетоны капают после каждой комнаты, вместе со снимком забега. run.tok помнит, сколько уже выдано
+  bank(end) { const w = this.world, r = w.run, win = end && w.result?.win, n = r.zone * 5 + (end ? r.layer + (win ? 1 : 0) : r.layer + 1), sum = Math.round(n * 1.6 + r.zone * 4 + (end ? 2 + w.heat * 2 : 0) + (win ? 12 : 0)), d = Math.max(0, sum - (r.tok || 0)); r.tok = (r.tok || 0) + d; save.tokens += d; if (d && !end) ui.toast(`+${d} ${ui.plural(d, 'жетон', 'жетона', 'жетонов')}`, `Всего ${save.tokens}, тратить в меню на танки и ангар`); return r.tok; },
   // забег: снимок на каждой развилке, стирается, когда забег кончился
   keepRun() { const w = this.world; save.runs[w.coop ? 'duo' : 'solo'] = w.snapshot(); persist(); },
   dropRun() { delete save.runs[this.world.coop ? 'duo' : 'solo']; persist(); },
@@ -76,6 +78,8 @@ const G = {
   closeMenu() { ui.closeModal(); M.menu = false; },
   setVol(k, v) { vol[k] = save[k] = v; setVol(); persist(); },
   setShake(v) { save.shake = view.shakeK = v; persist(); },
+  settings() { initAudio(); M.menu = true; ui.pause(this, vol); },
+  setHud(v) { save.hud = v; persist(); hudSize(); },
   setAim(v) { save.aim = view.aimK = v; persist(); },
   setQ(q) { save.q = q; persist(); view.setQuality(q); },
 };
@@ -86,8 +90,9 @@ function fx(t, d) {
   if (t === 'wave') { play('wave'); return ui.toast(d[0] === d[1] ? 'Последняя волна' : `Волна ${d[0]} из ${d[1]}`); }
   if (hiddenRun) return;
   view.fx(t, d, w); const at = d.x === undefined ? { v: 1, pan: 0 } : { v: Math.max(0, 1 - Math.hypot(d.x - w.my.x, d.y - w.my.y) / 42) ** 1.3, pan: Math.max(-0.8, Math.min(0.8, (d.x - w.my.x) / 30)) };
-  play(t === 'die' ? 'boom' : t, t === 'die' ? { r: d.r * (EN[d.k].boss ? 3 : 1.4) } : d, at);
+  play(t === 'die' ? 'boom' : t, t === 'die' ? { r: d.r * (EN[d.k].boss ? 3 : 1.4), m: 1 } : d, at);
   if (t === 'down') { const p = w.players[d.i]; if (d.i !== w.me) ui.toast(`${p.name} подбит!`, 'Подъедь вплотную, чтобы поднять'); }
+  if (t === 'ping' && d.i !== w.me) ui.toast(`${w.players[d.i].name} зовёт`, 'Смотри на метку');
   if (t === 'rally') ui.toast('Ура!'); if (t === 'shieldup') ui.toast('Щит включён', 'Взорвите оба генератора');
 }
 function onUi(t, d) {
@@ -95,8 +100,8 @@ function onUi(t, d) {
   if (t === 'phase') {
     const f = d === 'fight'; phaseT = performance.now(); document.body.classList.toggle('ingame', d !== 'lobby'); document.body.classList.toggle('play', f || d === 'clear');
     if (f && w.run.range) { view.build(w); ui.hudOn(G); setMusic('map', 0); ui.toast('Полигон', 'Мишени не стреляют, прочность не кончается'); M.ax = w.my.x + 8; M.ay = w.my.y; } else if (f) { view.build(w); ui.hudOn(G); G.S = null; const n = w.node, z = w.run.zi; setMusic(n.obj === 'boss' ? 'boss' : 'fight', z); if (n.obj === 'boss') ui.toast(EN['boss' + z].n, '', true); else ui.toast(n.t === 'elite' ? 'Элита' : OBJ[n.obj].n, (n.mut ? `${MUTS[n.mut].n}. ${MUTS[n.mut].d}. ` : '') + OBJ[n.obj].d + (w.haz && HAZ[w.haz] && !n.mut ? `. Осторожно: ${HAZ[w.haz].toLowerCase()}` : '')); if (n.obj === 'boss') play('roar'); M.ax = w.my.x + 8; M.ay = w.my.y; auto.t = auto.n = 0; } else if (d === 'clear') { play('win'); setMusic('map', w.run.zi); } else {
-      ui.hudOff(); setMusic(d === 'over' ? 'menu' : 'map', w.run ? w.run.zi : 0); if (d === 'map' || d === 'zones') G.keepRun(); else if (d === 'over') G.dropRun();
-      if (d === 'zones' || (d === 'go' && w.run.opts)) ui.zones(G); else if (d === 'map' || d === 'go') ui.map(G); else if (d === 'over') { play(w.result?.win ? 'win' : 'lose'); const r = w.run, n = r.zone * 5 + r.layer + (w.result?.win ? 1 : 0), tok = r.paid ? 0 : Math.round(2 + n * 1.6 + r.zone * 4 + (w.result?.win ? 12 : 0) + w.heat * 2); save.tokens += tok; r.paid = true; const best = n > save.best; if (best) save.best = n; if (w.result?.win && w.heat >= save.maxHeat && save.maxHeat < 5) { save.maxHeat = w.heat + 1; ui.toast(`Открыта жара ${save.maxHeat}`); } persist(); ui.over(G, tok, best); } else if (d === 'lobby') G.refresh(); else ui.stage(G);
+      ui.hudOff(); setMusic(d === 'over' ? 'menu' : 'map', w.run ? w.run.zi : 0); if (d === 'map' || d === 'zones') { G.bank(); G.keepRun(); } else if (d === 'over') G.dropRun();
+      if (d === 'zones' || (d === 'go' && w.run.opts)) ui.zones(G); else if (d === 'map' || d === 'go') ui.map(G); else if (d === 'over') { play(w.result?.win ? 'win' : 'lose'); const r = w.run, n = r.zone * 5 + r.layer + (w.result?.win ? 1 : 0), tok = G.bank(true); const best = n > save.best; if (best) save.best = n; if (w.result?.win && w.heat >= save.maxHeat && save.maxHeat < 5) { save.maxHeat = w.heat + 1; ui.toast(`Открыта жара ${save.maxHeat}`); } persist(); ui.over(G, tok, best); } else if (d === 'lobby') G.refresh(); else ui.stage(G);
     }
   }
   if (t === 'vote') ui.votes(G); if (t === 'rdy') ui.rdy(G);
@@ -120,6 +125,9 @@ const cv = document.getElementById('gl'), playing = () => G.world && (G.world.ph
 addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' || !playing()) return; e.preventDefault(); document.activeElement?.blur?.(); if (e.button === 0) inp.fire = true; if (e.button === 2) inp.ability = true; if (e.button === 1) ping(); });
 addEventListener('mousedown', (e) => { if (e.button === 1 && playing()) e.preventDefault(); });
 addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') return; if (e.button === 0) inp.fire = false; if (e.button === 2) inp.ability = false; }); addEventListener('contextmenu', (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
+// чем больше монитор, тем крупнее надписи
+function hudSize() { const k = T.on ? 1 : Math.max(1, Math.min(2, innerHeight / 800)) * save.hud; view.uiK = k; document.documentElement.style.setProperty('--hz', k); }
+addEventListener('resize', hudSize); hudSize();
 // покрутить танк на подиуме
 let drag = null; addEventListener('pointerdown', (e) => { if (view.inLobby && !e.target.closest?.('.panel, button, input, #modal')) { drag = [e.pointerId, e.clientX]; document.body.classList.add('drag'); } });
 addEventListener('pointermove', (e) => { if (drag?.[0] === e.pointerId) { view.lobA = (view.lobA || 0) + (e.clientX - drag[1]) * 0.012; drag[1] = e.clientX; } }); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { drag = null; document.body.classList.remove('drag'); });
@@ -133,7 +141,7 @@ function big() { if (!T.on) return; navigator.wakeLock?.request('screen').catch(
 // палец ещё давит на огонь, а под ним уже карточка: первые полсекунды экрана нажатия не считаем
 addEventListener('click', (e) => { if (T.on && performance.now() - phaseT < 500 && e.target.closest?.('#screen')) { e.stopPropagation(); e.preventDefault(); } }, true);
 addEventListener('click', (e) => { const c = e.target.closest?.('.chip[title]'); if (c && T.on) { const [n, ...d] = c.title.split(': '); ui.toast(n, d.join(': ')); } });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { sleptAt = performance.now(); touch.reset(); return; } if (T.on) { initAudio(true); if (performance.now() - sleptAt > 4000) G.net?.wake?.(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { engine(0, false); engine(1, false); sleptAt = performance.now(); touch.reset(); return; } if (T.on) { initAudio(true); if (performance.now() - sleptAt > 4000) G.net?.wake?.(); } });
 
 // ---------- цикл ----------
 let lastT = performance.now(), sp = 0, se = 0, hiddenRun = false; const auto = { t: 0, n: 0 };
@@ -144,11 +152,16 @@ function sim(dt) {
   w.update(Math.min(dt, 0.3), inp); inp.dash = inp.gad = false;
   if (G.net?.up && !w.run?.range) { const k = G.net.mode === 'p2p' ? 1 : 2; if ((sp += dt) > 0.033 * k) { sp = 0; G.net.send('p', w.pack(), true); } if (w.host && w.phase === 'fight' && (se += dt) > 0.05 * k) { se = 0; G.net.send('e', w.packEnemies(), true); } }
 }
+const lastTur = [0, 0];
+function motors(w, dt) { // мотор свой и напарника
+  const live = w && (w.phase === 'fight' || w.phase === 'clear') && !(M.menu && !G.net) && !document.hidden;
+  for (let i = 0; i < 2; i++) { const p = w?.players[i]; if (!live || !p.active || p.state !== 'ok') { engine(i, false); continue; } const dx = p.x - w.my.x, dy = p.y - w.my.y, a = Math.abs(Math.atan2(Math.sin(p.t - lastTur[i]), Math.cos(p.t - lastTur[i]))) / dt; lastTur[i] = p.t; engine(i, true, { k: p.tank, speed: Math.min(1, Math.hypot(p.vx, p.vy) / 12), turn: Math.min(1, a / 5), v: Math.max(0, 1 - Math.hypot(dx, dy) / 36) * (i === w.me ? 1 : 0.7), pan: Math.max(-0.8, Math.min(0.8, dx / 30)) }); }
+}
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.1, Math.max(0.0001, (now - lastT) / 1000)); lastT = now; const w = G.world;
   if (w && !view.inLobby && !T.on) { const a = view.aim(M.mx, M.my); if (a) { M.ax = a[0]; M.ay = a[1]; } }
   sim(dt); const W = G.world;
-  if (W && W.phase !== 'lobby' && W.run?.fights && W.gridV !== undefined && view.L && !view.inLobby) { if (T.on) { [M.mx, M.my] = view.scr(M.ax, M.ay, 1); M.mouse = T.has; } else M.mouse = true; view.frame(W, dt, M); if (T.on && playing()) touch.draw(view.g, view.w, view.h, PCOL[W.me]); ui.hudTick(G); } else { view.time += dt; if (!view.inLobby && (!W || W.phase === 'lobby')) G.showTanks(); view.g.clearRect(0, 0, view.w, view.h); if (view.inLobby) view.frameLobby(dt); } if (W) ui.statTick(G);
+  if (W && W.phase !== 'lobby' && W.run?.fights && W.gridV !== undefined && view.L && !view.inLobby) { if (T.on) { [M.mx, M.my] = view.scr(M.ax, M.ay, 1); M.mouse = T.has; } else M.mouse = true; view.frame(W, dt, M); if (T.on && playing()) touch.draw(view.g, view.w, view.h, PCOL[W.me]); ui.hudTick(G); } else { view.time += dt; if (!view.inLobby && (!W || W.phase === 'lobby')) G.showTanks(); view.g.clearRect(0, 0, view.w, view.h); if (view.inLobby) view.frameLobby(dt); } if (W) ui.statTick(G); motors(W, dt);
   // не тянет: сами упрощаем картинку
   if (playing()) { auto.t += dt; auto.n++; if (auto.t > 5) { if (auto.n / auto.t < 38 && save.q > 0) { G.setQ(save.q - 1); ui.toast('Упростил картинку, чтобы не тормозило'); } auto.t = auto.n = 0; } }
 }
