@@ -1,5 +1,5 @@
 // Экраны и HUD. Рисует DOM, решения отдаёт в game (main.js) и в мир.
-import { PROTO, TANKS, UPS, RELICS, CURSES, RARITY, PERKS, EN, OBJ, MUTS, NODES, ZONES, EVENTS, PCOL, GADS, FAM, CLASS, famCount, rollCards, rollRelic, rollGads, gadOf, info } from './data.js';
+import { PROTO, TANKS, RANKS, rankOf, UPS, RELICS, CURSES, RARITY, PERKS, EN, OBJ, MUTS, NODES, ZONES, EVENTS, PCOL, GADS, FAM, CLASS, famCount, rollCards, rollRelic, rollGads, gadOf, info } from './data.js';
 import icons from './icons.gen.js';
 import { describe } from './fx.js';
 import { HAZ } from './foes.js';
@@ -36,7 +36,7 @@ export function menu(G) {
   const foc = document.activeElement?.id, home = G.page !== 'tanks', tok = `<span class="tok" title="Жетоны на танки и прокачку">${ico('medal')}<b>${s.tokens}</b></span>`, old = $('.tanks'), top = old?.dataset.tab === (G.tab || t.c) ? old.scrollTop : -1; document.body.classList.toggle('home', home);
   const deals = Object.entries(PERKS).filter(([k, p]) => p.cost[s.perks[k] || 0] <= s.tokens).length;
   scr.innerHTML = home ? `<div class="menu home">
-    <header class="tb"><label class="who1">${pic(s.tank)}<span>Позывной<input type="text" id="nm" maxlength="14" autocomplete="off" spellcheck="false" value="${esc(s.name)}"></span></label><div class="row">${tok}${fsBtn(G, 'gear')}<button id="opt" class="btn gear" aria-label="Настройки" title="Настройки">${ico('cog')}</button></div></header>
+    <header class="tb"><label class="who1">${pic(s.tank)}<span><em title="${RANKS[rankOf(s.xp)][0]}">${badge(rankOf(s.xp))}${RANKS[rankOf(s.xp)][0]}</em><input type="text" id="nm" placeholder="Позывной" aria-label="Позывной" maxlength="14" autocomplete="off" spellcheck="false" value="${esc(s.name)}"></span><i class="xp" style="--w:${rankW(s.xp)}%"></i></label><div class="row">${tok}${fsBtn(G, 'gear')}<button id="opt" class="btn gear" aria-label="Настройки" title="Настройки">${ico('cog')}</button></div></header>
     ${logo}
     <section class="mid">${inRoom ? room(G, host, on, al) : G.page === 'rooms' ? roomsPage : `
       <button class="duo" id="rm">${pic(s.tank, 0, 'a')}${pic('tiger', 1, 'b')}<b>Играть с кентом</b></button>
@@ -60,17 +60,23 @@ const fsTxt = () => (document.fullscreenElement ? 'Свернуть в окно'
 const fsBtn = (G, c) => (canFs(G) ? `<button class="btn ${c} fs" title="${fsTxt()}" aria-label="${fsTxt()}">${c === 'gear' ? FS : fsTxt()}</button>` : '');
 document.addEventListener('click', (e) => { if (e.target.closest?.('.fs')) { play('ui'); window.game.full(!document.fullscreenElement); } });
 document.addEventListener('fullscreenchange', () => document.querySelectorAll('.fs').forEach((b) => { b.title = fsTxt(); b.ariaLabel = fsTxt(); if (!b.classList.contains('gear')) b.textContent = fsTxt(); }));
+// погоны: лычки, звёздочки, большие звёзды
+const star = (x, y, r) => `<path d="M${[...Array(10)].map((_, i) => { const a = i * Math.PI / 5 - Math.PI / 2, q = i % 2 ? r * 0.45 : r; return `${(x + Math.cos(a) * q).toFixed(1)} ${(y + Math.sin(a) * q).toFixed(1)}`; }).join('L')}z"/>`;
+const badge = (r) => `<svg class="i rkb" viewBox="0 0 24 24" aria-hidden="true">${r === 0 ? '<path d="M4 10h16v4H4z"/>' : r < 4 ? [...Array(r)].map((_, i) => { const y = 12 - (r - 1) * 3 + i * 6; return `<path d="M3 ${y + 2}l9-5 9 5v3.4l-9-5-9 5z"/>`; }).join('') : r < 7 ? [[[12, 12]], [[7, 12], [17, 12]], [[12, 7], [6.5, 16.5], [17.5, 16.5]]][r - 4].map(([x, y]) => star(x, y, 5.6)).join('') : r === 7 ? star(12, 9, 8.4) + '<path d="M3 19h18v3H3z"/>' : r === 8 ? star(12, 12, 11) : star(12, 9.5, 9.5) + '<path d="M2 14c2 5 5 7.5 10 8.5 5-1 8-3.5 10-8.5l1 4c-2 4-6 6-11 6s-9-2-11-6z"/>'}</svg>`;
+const rankW = (xp) => { const r = rankOf(xp), a = RANKS[r][2], b = RANKS[r + 1]?.[2]; return b ? Math.round(((xp - a) / (b - a)) * 100) : 100; };
+const rankRow = (xp, plus = 0) => { const r = rankOf(xp), nx = RANKS[r + 1]; return `<div class="rank" title="Опыт дают за бои, сколько жетонов заработал, столько и опыта. Траты его не уменьшают">${badge(r)}<b>${RANKS[r][0]}</b><i class="xp" style="--w:${rankW(xp)}%"></i><span>${plus ? `+${plus} опыта. ` : ''}${nx ? `Ещё ${nx[2] - xp} до ${nx[1]}` : 'Выше некуда'}</span></div>`; };
+const buyBtn = (s, k, c, id) => { const t = TANKS[k], no = t.rank > rankOf(s.xp), few = t.cost - s.tokens, m = `${ico('medal')} ${t.cost}`; return `<button class="btn ${c}" id="${id}" ${no || few > 0 ? 'disabled' : ''}>${no ? `Цена ${m}, со звания ${RANKS[t.rank][0]}` : few > 0 ? `Цена ${m}, не хватает ${few}` : `Купить за ${m}`}</button>`; };
 const BACK = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 3 6 12l9.5 9 2.5-2.6L11.2 12 18 5.6z"/></svg>';
 function tanksPage(G, s, cur, t, own, tok) {
   const tab = G.tab || t.c, rate = t.rate * (t.barrels || 1);
   const bar = (n, v, x) => `<div><span>${n}</span><b>${x}</b><i style="--w:${Math.round(Math.min(1, v) * 100)}%"></i></div>`;
   return `<div class="menu shop"><header class="tb"><button class="btn sm" id="back">${BACK}Назад</button><h2>Танки</h2>${tok}</header>
-  <div class="panel list"><div class="tabs" role="tablist">${Object.keys(CLASS).map((c) => `<button role="tab" data-v="${c}" aria-selected="${c === tab}">${CLASS[c]}</button>`).join('')}</div>
-    <div class="tanks" data-tab="${tab}">${Object.keys(TANKS).filter((k) => TANKS[k].c === tab).sort((a, c) => TANKS[a].cost - TANKS[c].cost).map((k) => { const o = s.open.includes(k); return `<button data-v="${k}" aria-pressed="${k === cur}" class="${o ? '' : 'lock'} ${k === s.tank ? 'mine' : ''}">${pic(k)}<b>${TANKS[k].name}</b>${o ? (k === s.tank ? '<small class="on">в бою</small>' : '') : `<small class="${s.tokens >= TANKS[k].cost ? 'can' : ''}">${ico('medal')}${TANKS[k].cost}</small>`}</button>`; }).join('')}</div></div>
+  <div class="panel list">${rankRow(s.xp)}<div class="tabs" role="tablist">${Object.keys(CLASS).map((c) => `<button role="tab" data-v="${c}" aria-selected="${c === tab}">${CLASS[c]}</button>`).join('')}</div>
+    <div class="tanks" data-tab="${tab}">${Object.keys(TANKS).filter((k) => TANKS[k].c === tab).sort((a, c) => TANKS[a].cost - TANKS[c].cost).map((k) => { const o = s.open.includes(k); return `<button data-v="${k}" aria-pressed="${k === cur}" class="${o ? '' : 'lock'} ${k === s.tank ? 'mine' : ''}">${pic(k)}<b>${TANKS[k].name}</b>${o ? (k === s.tank ? '<small class="on">в бою</small>' : '') : TANKS[k].rank > rankOf(s.xp) ? `<small class="rk">${badge(TANKS[k].rank)}${RANKS[TANKS[k].rank][0]}</small>` : `<small class="${s.tokens >= TANKS[k].cost ? 'can' : ''}">${ico('medal')}${TANKS[k].cost}</small>`}</button>`; }).join('')}</div></div>
   <div class="pod"><div class="nm"><b>${t.name}</b><span>${CLASS[t.c]}${t.real ? `, ${t.real}` : ''}</span></div>
     <div class="panel spec"><div class="stats">${bar('Прочность', t.hp / 240, t.hp)}${bar('Скорость', t.speed / 13, Math.round(t.speed * 5))}${bar('Урон', (t.dmg * t.pellets) ** 0.6 / 28, t.dmg * t.pellets)}${bar('Выстрелов в минуту', (rate / 9) ** 0.6, Math.round(rate * 60))}</div>
       <p class="abl">${ico(abi(cur))}<span><b>${t.abName}</b>${t.ab}${t.fx ? ` Всегда: ${describe(t.fx).toLowerCase()}.` : ''}</span></p><p class="txt">${t.txt}</p>
-      <div class="row"><button class="btn" id="try">Обкатать</button>${own ? `<span class="note">Поедет в бой. Танк можно покрутить ${G.touch ? 'пальцем' : 'мышкой'}</span>` : `<button class="btn main" id="buy" ${s.tokens < t.cost ? 'disabled' : ''}>${s.tokens < t.cost ? `Цена ${ico('medal')} ${t.cost}, не хватает ${t.cost - s.tokens}` : `Купить за ${ico('medal')} ${t.cost}`}</button>`}</div></div></div>
+      <div class="row"><button class="btn" id="try">Обкатать</button>${own ? `<span class="note">Поедет в бой. Танк можно покрутить ${G.touch ? 'пальцем' : 'мышкой'}</span>` : buyBtn(s, cur, 'main', 'buy')}</div></div></div>
   </div>`;
 }
 const where = (r) => `${ZONES[r.run.zi].n}, зона ${r.run.zone + 1}, точка ${Math.min(5, r.run.layer + 2)}`;
@@ -216,7 +222,7 @@ export function over(G, tokens, best) {
   const col = (p) => `<div class="rc1" style="--c:${PCOL[p.i]}">${pic(p.tank, p.i)}<b>${esc(p.name)}</b><small>${TANKS[p.tank].name}</small><dl>${rows.map(([n, f]) => { const v = f(p), best1 = l.length > 1 && v > 0 && n !== 'Падал' && n !== 'Словил' && l.every((q) => q === p || f(q) < v); return `<div class="${best1 ? 'best' : ''}"><dt>${n}</dt><dd>${v.toLocaleString('ru')}</dd></div>`; }).join('')}</dl></div>`;
   scr.innerHTML = `<div class="run bg fin ${win ? 'win' : 'lose'}" ${bg(w)}>${win ? `<div class="ttl"><h2>Победа!</h2><p class="sub">${EN['boss' + r.zi].n} уехал на металлолом. Вы прошли все четыре зоны. Можно домой, а можно дальше, пока не надоест. ` : `${logo}<div class="ttl"><p class="sub">Доехали до зоны «${ZONES[r.zi].n}», точка ${r.layer + 1} из 5. `}Боёв: ${r.fights}, минут в пути: ${t}.${best ? ' Это ваш рекорд!' : ''}</p></div>
   <div class="res">${l.map(col).join('')}</div>
-  <p class="gain">${ico('medal')}<b>+${tokens}</b> ${plural(tokens, 'жетон', 'жетона', 'жетонов')} на танки и прокачку</p>
+  <p class="gain">${ico('medal')}<b>+${tokens}</b> ${plural(tokens, 'жетон', 'жетона', 'жетонов')} на танки и прокачку</p>${rankRow(G.save.xp, tokens)}
   <div class="acts">${host ? `${win ? '<button class="btn main" id="end">Ехать дальше</button>' : ''}<button class="btn ${win ? '' : 'main'}" id="ag">Новый забег</button>` : '<p class="sub">Ждём, что решит хозяин комнаты.</p>'}<button class="btn" id="lv">В меню</button></div></div>`;
   act($('#end'), () => w.endless()); act($('#ag'), () => G.again()); act($('#lv'), () => G.leave());
 }
@@ -231,7 +237,7 @@ export function hudOn(G) {
   <div class="plate" id="rt"><div class="g cash" title="Шестерёнки">${ico('gears')}<span></span></div><div class="g" title="Жетоны">${ico('medal')}<em></em></div><small></small></div><div id="cry" hidden></div>
   <button id="mb" aria-label="Меню"><svg class="i" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button><button id="pb" aria-label="Метка напарнику" ${a.active ? '' : 'hidden'}><svg class="i" viewBox="0 0 24 24"><path d="M12 21 4 5h16z"/></svg></button>
   ${G.touch ? '' : `<div class="plate" id="keys" hidden><span><b>WASD</b>ехать</span><span><b>ЛКМ</b>огонь</span><span><b>ПКМ</b>умение</span><span><b>Пробел</b>рывок</span>${gadOf(p.b) ? '<span><b>F</b>снаряжение</span>' : ''}<span><b>Q</b>метка</span><span><b>Esc</b>настройки</span></div>`}`; if (!G.touch && w.run.fights < 4) q0('#me').insertAdjacentHTML('beforeend', '<span id="kh"><b>H</b>подсказки</span>');
-  if (w.run.range) { const k = p.tank, s = G.save, c = t.cost; hud.insertAdjacentHTML('beforeend', `<div id="rx"><button class="btn sm" id="rb">К танкам</button>${s.open.includes(k) ? '' : `<button class="btn sm main" id="ry" ${s.tokens < c ? 'disabled' : ''}>${s.tokens < c ? `Цена ${ico('medal')} ${c}, не хватает ${c - s.tokens}` : `Купить за ${ico('medal')} ${c}`}</button>`}</div>`); act($('#rb'), () => { play('ui'); G.endRange(); }); act($('#ry'), () => { G.buyTank(k); G.endRange(); }); }
+  if (w.run.range) { const k = p.tank, s = G.save, c = t.cost; hud.insertAdjacentHTML('beforeend', `<div id="rx"><button class="btn sm" id="rb">К танкам</button>${s.open.includes(k) ? '' : buyBtn(s, k, 'sm main', 'ry')}</div>`); act($('#rb'), () => { play('ui'); G.endRange(); }); act($('#ry'), () => { G.buyTank(k); G.endRange(); }); }
   const q = (s) => hud.querySelector(s);
   H = { f: q('#me .f'), g: q('#me .g'), t: q('#me .hp span'), ab: q('#ab'), abi: q('#ab i'), da: q('#da'), dai: q('#da i'), dn: q('#dn'), ga: q('#ga'), gai: q('#ga i'), gn: q('#gn'), gq: q('#gq'), dq: q('#dq'), al: q('#al'), af: q('#al .f'), at: q('#al .hp span'), as: q('#al small'), ob: q('#ob'), on: q('#ob b'), obh: q('#ob .hp'), of: q('#ob .f'), ot: q('#ob .hp span'), sc: q('#rt .g span'), tk: q('#rt em'), cry: q('#cry'), rs: q('#rt small'), keys: q('#keys'), k: 0 };
 }

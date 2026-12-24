@@ -1,7 +1,7 @@
 import { World } from './sim.js';
 import { View } from './view.js';
 import { Net, Rooms, newCode } from './net.js';
-import { PROTO, TANKS, PERKS, refund, EN, OBJ, MUTS, UPS, RELICS, ZONES, ACTS, info, rollCards, PCOL } from './data.js';
+import { PROTO, TANKS, PERKS, RANKS, rankOf, refund, EN, OBJ, MUTS, UPS, RELICS, ZONES, ACTS, info, rollCards, PCOL } from './data.js';
 import { bot } from './bot.js';
 import { initAudio, engine, play, setMusic, setVol, vol } from './audio.js';
 import * as ui from './ui.js';
@@ -14,8 +14,10 @@ const T = touch.T;
 // Сохранение. Настройки общие, а прогресс свой у гостя и свой у аккаунта Google. Прогресс первой версии игры остался под ключом «tanchiki», новая его не читает.
 const KEY = 'tanchiki2', conf = { sfx: 0.7, mus: 0.45, eng: 0.7, q: T.on ? 1 : 2, shake: 0.3, aim: 1, hud: 1, mate: true, priv: false, full: false };
 const okRun = (r) => { try { return r && r.v === 1 && ZONES[r.run.zi] && TANKS[r.me.tank] && r.run.map.length ? r : undefined; } catch { return undefined; } }, read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
-const fresh0 = () => ({ tank: 't34', open: Object.keys(TANKS).filter((k) => !TANKS[k].cost), tokens: 0, perks: {}, heat: 0, maxHeat: 0, best: 0, at: 0, runs: {}, got: [] });
-const prog = (o) => { const f = fresh0(), p = {}; for (const k in f) p[k] = o?.[k] ?? f[k]; p.open = [...new Set([...f.open, ...p.open.filter((k) => TANKS[k])])]; p.perks = { ...p.perks }; refund(p); if (!TANKS[p.tank]) p.tank = 't34'; p.runs = { solo: okRun(p.runs?.solo), duo: okRun(p.runs?.duo) }; return JSON.parse(JSON.stringify(p)); };
+const fresh0 = () => ({ tank: 't34', open: Object.keys(TANKS).filter((k) => !TANKS[k].cost), tokens: 0, perks: {}, heat: 0, maxHeat: 0, best: 0, at: 0, runs: {}, got: [], xp: 0 });
+// прогресс до званий: опыт равен всему заработанному, по старым ценам
+const perkSum = (p) => Object.entries(p).reduce((a, [k, l]) => a + (PERKS[k]?.cost.slice(0, l).reduce((x, y) => x + y, 0) || 0), 0), earned = (o) => (o.tokens || 0) + o.open.reduce((a, k) => a + (TANKS[k]?.was || 0), 0) + perkSum(o.perks);
+const prog = (o) => { const f = fresh0(), p = {}; for (const k in f) p[k] = o?.[k] ?? f[k]; p.open = [...new Set([...f.open, ...p.open.filter((k) => TANKS[k])])]; p.perks = { ...p.perks }; refund(p); if (o && o.xp === undefined) p.xp = earned(p); if (!TANKS[p.tank]) p.tank = 't34'; p.runs = { solo: okRun(p.runs?.solo), duo: okRun(p.runs?.duo) }; return JSON.parse(JSON.stringify(p)); };
 const old = read(KEY) || Object.fromEntries(Object.entries(read('tanchiki') || {}).filter(([k]) => k in conf || k === 'name')), save = { ...conf, name: '', ...old, ...prog(old) };
 let acc = old.acc ? read(KEY + 'g') : null, guest = null; if (acc) { guest = prog(save); Object.assign(save, prog(acc)); } // acc.fid: чей это прогресс
 vol.sfx = save.sfx; vol.mus = save.mus; vol.eng = save.eng;
@@ -43,7 +45,7 @@ const G = {
   setName(v) { save.name = v.trim().slice(0, 14); persist(); this.syncMe(); this.rooms?.info && this.rooms.tell(true); },
   // нажал на танк: свой выбирается, чужой только встаёт на подиум. Деньги списывает одна кнопка «Купить»
   pickTank(k) { if (save.open.includes(k)) { save.tank = k; this.look = null; persist(); this.syncMe(); } else this.look = k; this.tab = TANKS[k].c; this.refresh(); },
-  buyTank(k) { if (save.open.includes(k) || save.tokens < TANKS[k].cost) return play('no'); save.tokens -= TANKS[k].cost; save.open.push(k); save.tank = k; this.look = null; persist(); play('card'); ui.toast(`${TANKS[k].name} твой!`); this.syncMe(); this.refresh(); },
+  buyTank(k) { if (save.open.includes(k) || save.tokens < TANKS[k].cost || rankOf(save.xp) < TANKS[k].rank) return play('no'); save.tokens -= TANKS[k].cost; save.open.push(k); save.tank = k; this.look = null; persist(); play('card'); ui.toast(`${TANKS[k].name} твой!`); this.syncMe(); this.refresh(); },
   range(k) { initAudio(); big(); this.home = this.world; this.world = new World({ me: 0, coop: false, send: () => {}, fx, ui: onUi }); this.world.my.name = save.name || 'Командир'; this.world.startRange(k, save.perks); },
   endRange() { if (!this.world?.run?.range) return; this.world = this.home; this.home = undefined; M.menu = false; ui.closeModal(); document.body.classList.remove('play', 'ingame'); setMusic('menu'); this.syncMe(); this.refresh(); },
   setHeat(h) { save.heat = h; persist(); if (this.world) this.world.heat = h; this.net?.send('heat', h); this.refresh(); },
@@ -53,12 +55,12 @@ const G = {
   link() { return location.href.split('#')[0] + '#' + this.code; },
   solo() { initAudio(); big(); this.mkWorld(0, false, save.mate); this.world.startRun(save.heat); },
   // жетоны капают после каждой комнаты, вместе со снимком забега. run.tok помнит, сколько уже выдано
-  bank(end) { const w = this.world, r = w.run, win = end && w.result?.win, n = r.zone * 5 + (end ? r.layer + (win ? 1 : 0) : r.layer + 1), sum = Math.round(n * 1.6 + r.zone * 4 + (end ? 2 + w.heat * 2 : 0) + (win ? 12 : 0)), d = Math.max(0, sum - (r.tok || 0)); r.tok = (r.tok || 0) + d; save.tokens += d; if (d && !end) ui.toast(`+${d} ${ui.plural(d, 'жетон', 'жетона', 'жетонов')}`, `Всего ${save.tokens}, тратить в меню на танки и прокачку`); return r.tok; },
+  bank(end) { const w = this.world, r = w.run, win = end && w.result?.win, n = r.zone * 5 + (end ? r.layer + (win ? 1 : 0) : r.layer + 1), sum = Math.round(n * 1.6 + r.zone * 4 + (end ? 2 + w.heat * 2 : 0) + (win ? 12 : 0)), d = Math.max(0, sum - (r.tok || 0)); r.tok = (r.tok || 0) + d; save.tokens += d; const was = rankOf(save.xp); save.xp += d; const now = rankOf(save.xp); if (now > was) { const l = Object.values(TANKS).filter((t) => t.rank > was && t.rank <= now).sort((a, b) => a.cost - b.cost).map((t) => t.name); play('win'); ui.toast(`Новое звание: ${RANKS[now][0]}`, `Открылись танки: ${l.slice(0, 4).join(', ')}${l.length > 4 ? ` и ещё ${l.length - 4}` : ''}`, true); } if (d && !end) ui.toast(`+${d} ${ui.plural(d, 'жетон', 'жетона', 'жетонов')}`, `Всего ${save.tokens}, тратить в меню на танки и прокачку`); return r.tok; },
   // забег: снимок на каждой развилке, стирается, когда забег кончился
   keepRun() { const w = this.world; save.runs[this.net ? 'duo' : 'solo'] = w.snapshot(); save.at = Date.now(); persist(); },
   dropRun() { delete save.runs[this.net ? 'duo' : 'solo']; save.at = Date.now(); persist(); },
   resume(k) { let r = save.runs[k]; if (!r) return; initAudio(); big(); if (k === 'solo') { this.mkWorld(0, false, save.mate); if (save.mate && !r.mate) r = { ...r, mate: Buddy.mate(r.me) }; } else if (!this.net?.up || !this.world?.ally.active) return; else this.world.coop = true; this.world.restore(r); ui.toast('С возвращением', 'Продолжаем с последней развилки'); },
-  exportCode() { return 'T2.' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ o: save.open, t: save.tokens, p: save.perks, h: save.maxHeat, b: save.best })))); },
+  exportCode() { return 'T2.' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ o: save.open, t: save.tokens, p: save.perks, h: save.maxHeat, b: save.best, x: save.xp })))); },
   importCode(c) {
     try { c = c.trim(); const g = /^(?:танк|tank)-(\d{1,2})-(\d{4})$/i.exec(c); if (g) return this.gift(+g[1], g[2]); if (!c.startsWith('T2.')) return false; return this.merge(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(c.slice(3)), (q) => q.charCodeAt(0))))); } catch { return false; }
   },
@@ -68,9 +70,9 @@ const G = {
   merge(d) {
     if (!Array.isArray(d?.o)) return false; const q = refund({ perks: { ...d.p }, tokens: +d.t || 0 }); d = { ...d, p: q.perks, t: q.tokens }; const n = (v, m) => Math.max(0, Math.min(m, Math.floor(+v) || 0)), was = JSON.stringify(save);
     const open = [...new Set(d.o)].filter((k) => Object.hasOwn(TANKS, k)), perks = {}; for (const k in d.p || {}) if (Object.hasOwn(PERKS, k)) perks[k] = n(d.p[k], PERKS[k].max);
-    const spent = (o, p) => o.reduce((a, k) => a + (TANKS[k]?.cost || 0), 0) + Object.entries(p).reduce((a, [k, l]) => a + (PERKS[k]?.cost.slice(0, l).reduce((x, y) => x + y, 0) || 0), 0), all = Math.max(save.tokens + spent(save.open, save.perks), n(d.t, 99999) + spent(open, perks));
+    const spent = (o, p) => o.reduce((a, k) => a + (TANKS[k]?.cost || 0), 0) + perkSum(p), all = Math.max(save.tokens + spent(save.open, save.perks), n(d.t, 99999) + spent(open, perks));
     for (const k of open) if (!save.open.includes(k)) save.open.push(k); for (const k in perks) save.perks[k] = Math.max(save.perks[k] || 0, perks[k]);
-    save.tokens = Math.max(0, all - spent(save.open, save.perks)); save.maxHeat = Math.max(save.maxHeat, n(d.h, 5)); save.best = Math.max(save.best, n(d.b, 9999)); if (Array.isArray(d.g)) save.got = [...new Set([...save.got, ...d.g.filter((q) => /^\d{4}$/.test(q))])];
+    save.tokens = Math.max(0, all - spent(save.open, save.perks)); save.maxHeat = Math.max(save.maxHeat, n(d.h, 5)); save.best = Math.max(save.best, n(d.b, 9999)); save.xp = Math.max(save.xp, n(d.x ?? earned({ tokens: n(d.t, 99999), open, perks }), 99999)); if (Array.isArray(d.g)) save.got = [...new Set([...save.got, ...d.g.filter((q) => /^\d{4}$/.test(q))])];
     if (JSON.stringify(save) !== was) { store(); this.syncMe(); } return true;
   },
   cloud() { if (cl.cloud.st === 'ok') { cl.sync(); ui.toast('Аккаунт Google подключён', 'Сохраняется сам. Выйти можно в настройках'); } else cl.login(); },
@@ -248,7 +250,7 @@ cl.start({
   // вошли в Google: у аккаунта свой прогресс, гостевой откладываем до выхода
   account: (fid) => { if (acc?.fid === fid) return; if (!acc) guest = prog(save); acc = { fid }; Object.assign(save, prog(null)); store(); G.look = null; G.syncMe(); if (!G.world || G.world.phase === 'lobby') G.refresh(); },
   say: (a, b) => ui.toast(a, b), state: () => ui.gbtn(),
-  data: () => ({ o: save.open, t: save.tokens, p: save.perks, h: save.maxHeat, b: save.best, n: save.name, r: save.runs, a: save.at, g: save.got }),
+  data: () => ({ o: save.open, t: save.tokens, p: save.perks, h: save.maxHeat, b: save.best, n: save.name, r: save.runs, a: save.at, g: save.got, x: save.xp }),
   merge: (d) => { const was = JSON.stringify(save), idle = !G.world || G.world.phase === 'lobby'; G.merge(d); if (!save.name && typeof d.n === 'string') save.name = d.n.slice(0, 14); if (idle && d.a > save.at && d.r && typeof d.r === 'object') { save.runs = d.r; save.at = d.a; } if (JSON.stringify(save) !== was) { store(); if (idle) G.refresh(); } },
 });
 G.refresh(); document.fonts?.load("20px 'Dela Gothic One'", 'Башню').then(() => {}); window.game = G; requestAnimationFrame(frame);

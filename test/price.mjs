@@ -5,7 +5,7 @@ const ok = (c, n, x = '') => { console.log(c ? 'ок ' : 'НЕТ', n, x); if (!c
 const b = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio'] });
 const lum = (c) => c.match(/[\d.]+/g).slice(0, 3).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
 for (const [n, o] of [['комп', { viewport: { width: 1280, height: 720 } }], ['тел', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }]]) {
-  const p = await (await b.newContext(o)).newPage(); p.on('pageerror', (e) => ok(false, 'ошибка', e.message)); await p.goto(url); await p.waitForTimeout(1800); await p.evaluate(() => { game.save.tokens = 18; game.go('tanks'); });
+  const p = await (await b.newContext(o)).newPage(); p.on('pageerror', (e) => ok(false, 'ошибка', e.message)); await p.goto(url); await p.waitForTimeout(1800); await p.evaluate(() => { game.save.tokens = 30; game.save.xp = 900; game.go('tanks'); });
   for (const i of [0, 6]) {
     await p.locator('.tanks button.lock').nth(i).click(); await p.waitForTimeout(400); const cost = await p.innerText('.tanks [aria-pressed=true] small'), buy = (await p.innerText('#buy')).replace(/\s+/g, ' ');
     const [fg, bg] = await p.evaluate(() => { const c = getComputedStyle(document.querySelector('.tanks [aria-pressed=true] small')); return [c.color, c.backgroundColor]; });
