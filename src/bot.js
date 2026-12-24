@@ -1,7 +1,7 @@
-// Бот для проверок: целится в ближайшего, держит дистанцию, уворачивается, поднимает напарника.
+// Бот: напарник в одиночной игре и игрок в проверках. Он целится в ближайшего, держит дистанцию, уворачивается, поднимает напарника.
 const HH = 44, WW = 64, dt = 1 / 60;
-export let skill = 0.7; export const setSkill = (v) => (skill = v);
-export function bot(w, S) {
+let dflt = 0.7; export const setSkill = (v) => (dflt = v);
+export function bot(w, S, skill = dflt) {
   const p = w.my, i = { mx: 0, my: 0, ax: p.x + 5, ay: p.y, fire: false, ability: false, dash: false };
   let e = null, d = 1e9; for (const q of w.enemies) { if (q.born || q.inv) continue; const x = Math.hypot(q.x - p.x, q.y - p.y) * (w.free(p.x, p.y, q.x, q.y) ? 0.5 : 1); const y = q.k === 'nest' || q.k === 'gen' ? x * 0.35 : x, z = q.id === S.tgt ? y * 0.45 : y; if (z < d) { d = z; e = q; } } S.tgt = e?.id;
   if (!w.flow || (S.ft = (S.ft || 0) - dt) < 0) { S.ft = 0.3; }
@@ -21,4 +21,4 @@ export function bot(w, S) {
   i.mx = gx; i.my = gy; return i;
 }
 function mark(w, p) { const M = w.marks.filter((m) => !m.d); if (!M.length) return null; if (w.node.obj === 'ball') { const b = w.ball, a = Math.atan2(22 - b.y, 62 - b.x), q = { x: b.x - Math.cos(a) * 2.6, y: b.y - Math.sin(a) * 2.6 }; return Math.hypot(q.x - p.x, q.y - p.y) < 1.6 ? { x: b.x + Math.cos(a) * 3, y: b.y + Math.sin(a) * 3 } : q; } if (w.node.obj === 'crates' || w.node.obj === 'bombs') return M.sort((a, b) => (a.t || 0) - (b.t || 0) || Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[w.ally.active && M.length > 1 ? p.i : 0]; return M[0]; }
-function path(w, p, t) { const q = Object.create(w); q.flow = null; q.actives = () => [{ x: t.x, y: t.y, state: 'ok' }]; q.calcFlow(); return q.flowDir(p); }
+export function path(w, p, t) { const q = Object.create(w); q.flow = null; q.actives = () => [{ x: t.x, y: t.y, state: 'ok' }]; q.calcFlow(); return q.flowDir(p); }

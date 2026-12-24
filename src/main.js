@@ -4,14 +4,16 @@ import { Net, newCode } from './net.js';
 import { PROTO, TANKS, PERKS, EN, OBJ, MUTS, UPS, RELICS, ZONES, info, PCOL } from './data.js';
 import { initAudio, engine, play, setMusic, setVol, vol } from './audio.js';
 import * as ui from './ui.js';
+import * as cl from './cloud.js';
+import { Buddy } from './buddy.js';
 import { HAZ } from './foes.js';
 import * as touch from './touch.js';
 const T = touch.T;
 
-const KEY = 'tanchiki', def = { name: '', tank: 't34', open: ['scout', 'hammer'], tokens: 0, perks: {}, heat: 0, maxHeat: 0, best: 0, sfx: 0.7, mus: 0.45, eng: 0.7, q: T.on ? 1 : 2, shake: 0.3, aim: 1, hud: 1, runs: {} };
+const KEY = 'tanchiki', def = { name: '', tank: 't34', open: ['scout', 'hammer'], tokens: 0, perks: {}, heat: 0, maxHeat: 0, best: 0, at: 0, sfx: 0.7, mus: 0.45, eng: 0.7, q: T.on ? 1 : 2, shake: 0.3, aim: 1, hud: 1, mate: true, runs: {} };
 let save; try { save = { ...def, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { save = { ...def }; }
 if (!TANKS[save.tank]) save.tank = 'scout'; for (const k in TANKS) if (!TANKS[k].cost && !save.open.includes(k)) save.open.push(k); vol.sfx = save.sfx; vol.mus = save.mus; vol.eng = save.eng;
-const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} }, persist = () => { store(); cl.later(); };
 
 const view = new View(document.getElementById('gl'), document.getElementById('ov'));
 view.onFar = (pan) => { if (playing()) play('far', { pan: Math.max(-0.8, Math.min(0.8, pan)) }); }; view.phone = T.on; if (save.q !== 2 || T.on) view.setQuality(save.q); view.shakeK = save.shake; view.aimK = save.aim; const okRun = (r) => { try { return r && r.v === 1 && ZONES[r.run.zi] && TANKS[r.me.tank] && r.run.map.length ? r : undefined; } catch { return undefined; } }; save.runs = { solo: okRun(save.runs?.solo), duo: okRun(save.runs?.duo) };
@@ -30,23 +32,30 @@ const G = {
   setHeat(h) { save.heat = h; persist(); if (this.world) this.world.heat = h; this.net?.send('heat', h); this.refresh(); },
   buyPerk(k) { const l = save.perks[k] || 0, c = PERKS[k].cost[l]; if (c === undefined || c > save.tokens) return false; save.tokens -= c; save.perks[k] = l + 1; persist(); this.syncMe(); return true; },
   syncMe(s = true) { const w = this.world; if (!w) return; const p = w.my; if (w.phase !== 'lobby') return; Object.assign(p, { name: save.name || (w.me ? 'Кент' : 'Командир'), tank: save.tank, perks: save.perks }); w.recalc(p); if (s) w.sendBuild(); },
-  mkWorld(me, coop) { this.world = new World({ me, coop, send: (t, d) => this.net?.send(t, d, false), fx, ui: onUi }); this.world.heat = me ? 0 : save.heat; this.syncMe(false); window.game = this; },
+  mkWorld(me, coop, bot) { this.mate = null; this.world = new World({ me, coop, send: (t, d) => (bot ? this.mate?.recv(t, d) : this.net?.send(t, d, false)), fx, ui: onUi }); this.world.heat = me ? 0 : save.heat; this.syncMe(false); if (bot) this.mate = new Buddy(this.world); window.game = this; },
   link() { return location.href.split('#')[0] + '#' + this.code; },
-  solo() { initAudio(); big(); this.mkWorld(0, false); this.world.startRun(save.heat); },
+  solo() { initAudio(); big(); this.mkWorld(0, false, save.mate); this.world.startRun(save.heat); },
   // жетоны капают после каждой комнаты, вместе со снимком забега. run.tok помнит, сколько уже выдано
   bank(end) { const w = this.world, r = w.run, win = end && w.result?.win, n = r.zone * 5 + (end ? r.layer + (win ? 1 : 0) : r.layer + 1), sum = Math.round(n * 1.6 + r.zone * 4 + (end ? 2 + w.heat * 2 : 0) + (win ? 12 : 0)), d = Math.max(0, sum - (r.tok || 0)); r.tok = (r.tok || 0) + d; save.tokens += d; if (d && !end) ui.toast(`+${d} ${ui.plural(d, 'жетон', 'жетона', 'жетонов')}`, `Всего ${save.tokens}, тратить в меню на танки и ангар`); return r.tok; },
   // забег: снимок на каждой развилке, стирается, когда забег кончился
-  keepRun() { const w = this.world; save.runs[w.coop ? 'duo' : 'solo'] = w.snapshot(); persist(); },
-  dropRun() { delete save.runs[this.world.coop ? 'duo' : 'solo']; persist(); },
-  resume(k) { const r = save.runs[k]; if (!r) return; initAudio(); big(); if (k === 'solo') { this.mkWorld(0, false); } else if (!this.net?.up || !this.world?.ally.active) return; else this.world.coop = true; this.world.restore(r); ui.toast('С возвращением', 'Продолжаем с последней развилки'); },
+  keepRun() { const w = this.world; save.runs[this.net ? 'duo' : 'solo'] = w.snapshot(); save.at = Date.now(); persist(); },
+  dropRun() { delete save.runs[this.net ? 'duo' : 'solo']; save.at = Date.now(); persist(); },
+  resume(k) { let r = save.runs[k]; if (!r) return; initAudio(); big(); if (k === 'solo') { this.mkWorld(0, false, save.mate); if (save.mate && !r.mate) r = { ...r, mate: Buddy.mate(r.me) }; } else if (!this.net?.up || !this.world?.ally.active) return; else this.world.coop = true; this.world.restore(r); ui.toast('С возвращением', 'Продолжаем с последней развилки'); },
   exportCode() { return 'T1.' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ o: save.open, t: save.tokens, p: save.perks, h: save.maxHeat, b: save.best })))); },
   importCode(c) {
-    try {
-      c = c.trim(); if (!c.startsWith('T1.')) return false; const d = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(c.slice(3)), (q) => q.charCodeAt(0)))), n = (v, m) => Math.max(0, Math.min(m, Math.floor(+v) || 0));
-      if (!Array.isArray(d.o)) return false; for (const k of d.o) if (Object.hasOwn(TANKS, k) && !save.open.includes(k)) save.open.push(k); for (const k in d.p || {}) if (Object.hasOwn(PERKS, k)) save.perks[k] = Math.max(save.perks[k] || 0, n(d.p[k], PERKS[k].max));
-      save.tokens = Math.max(save.tokens, n(d.t, 99999)); save.maxHeat = Math.max(save.maxHeat, n(d.h, 5)); save.best = Math.max(save.best, n(d.b, 9999)); persist(); this.syncMe(); return true;
-    } catch { return false; }
+    try { c = c.trim(); if (!c.startsWith('T1.')) return false; return this.merge(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(c.slice(3)), (q) => q.charCodeAt(0))))); } catch { return false; }
   },
+  // слить два прогресса: танки и ангар складываются, жетоны считаются от заработанного, чтобы траты не возвращались
+  merge(d) {
+    if (!Array.isArray(d?.o)) return false; const n = (v, m) => Math.max(0, Math.min(m, Math.floor(+v) || 0)), was = JSON.stringify(save);
+    const open = [...new Set(d.o)].filter((k) => Object.hasOwn(TANKS, k)), perks = {}; for (const k in d.p || {}) if (Object.hasOwn(PERKS, k)) perks[k] = n(d.p[k], PERKS[k].max);
+    const spent = (o, p) => o.reduce((a, k) => a + (TANKS[k]?.cost || 0), 0) + Object.entries(p).reduce((a, [k, l]) => a + (PERKS[k]?.cost.slice(0, l).reduce((x, y) => x + y, 0) || 0), 0), all = Math.max(save.tokens + spent(save.open, save.perks), n(d.t, 99999) + spent(open, perks));
+    for (const k of open) if (!save.open.includes(k)) save.open.push(k); for (const k in perks) save.perks[k] = Math.max(save.perks[k] || 0, perks[k]);
+    save.tokens = Math.max(0, all - spent(save.open, save.perks)); save.maxHeat = Math.max(save.maxHeat, n(d.h, 5)); save.best = Math.max(save.best, n(d.b, 9999));
+    if (JSON.stringify(save) !== was) { store(); this.syncMe(); } return true;
+  },
+  cloud() { if (cl.cloud.st === 'ok') { cl.sync(); ui.toast('Прогресс в Google', 'Сохраняется сам. Выйти можно в настройках'); } else cl.login(); },
+  cloudOut() { cl.logout(); ui.toast('Вышел из Google', 'Прогресс остался и здесь, и в Google'); },
   createRoom() { initAudio(); this.code = newCode(); this.guest = false; this.mkWorld(0, true); this.connect(); },
   join() { initAudio(); big(); this.joined = true; this.mkWorld(1, true); this.connect(); },
   connect() {
@@ -74,11 +83,12 @@ const G = {
   start() { big(); if (this.net?.up && this.world.ally.active) { this.world.coop = true; this.world.startRun(save.heat); } },
   again() { if (!this.net) return this.solo(); this.net.send('lobby', 1); this.toLobby(); },
   toLobby() { const w = this.world; w.phase = 'lobby'; w.run = null; w.reset(); this.syncMe(); setMusic('menu'); ui.closeModal(); M.menu = false; document.body.classList.remove('play', 'ingame'); this.refresh(); },
-  leave() { this.endRange(); this.net?.close(); this.net = null; this.world = null; this.guest = this.joined = false; M.menu = false; ui.closeModal(); document.body.classList.remove('play', 'ingame'); if (location.hash) history.replaceState(null, '', location.pathname + location.search); setMusic('menu'); this.refresh(); },
+  leave() { this.endRange(); this.net?.close(); this.net = null; this.world = this.mate = null; this.guest = this.joined = false; M.menu = false; ui.closeModal(); document.body.classList.remove('play', 'ingame'); if (location.hash) history.replaceState(null, '', location.pathname + location.search); setMusic('menu'); this.refresh(); },
   closeMenu() { ui.closeModal(); M.menu = false; },
   setVol(k, v) { vol[k] = save[k] = v; setVol(); persist(); },
   setShake(v) { save.shake = view.shakeK = v; persist(); },
   settings() { initAudio(); M.menu = true; ui.pause(this, vol); },
+  setMate(v) { save.mate = v; persist(); this.refresh(); },
   setHud(v) { save.hud = v; persist(); hudSize(); },
   setAim(v) { save.aim = view.aimK = v; persist(); },
   setQ(q) { save.q = q; persist(); view.setQuality(q); },
@@ -149,7 +159,7 @@ function sim(dt) {
   const w = G.world; if (!w || w.phase === 'lobby') return;
   if (!G.net && M.menu) return;
   inp.mx = M.menu ? 0 : (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0); inp.my = M.menu ? 0 : (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0); if (T.on && !M.menu) { [M.ax, M.ay] = touch.read(w, inp); } inp.ax = M.ax; inp.ay = M.ay; if (G.bot) G.bot(w, inp);
-  w.update(Math.min(dt, 0.3), inp); inp.dash = inp.gad = false;
+  w.update(Math.min(dt, 0.3), inp); inp.dash = inp.gad = false; if (G.mate?.host === w) G.mate.tick(dt);
   if (G.net?.up && !w.run?.range) { const k = G.net.mode === 'p2p' ? 1 : 2; if ((sp += dt) > 0.033 * k) { sp = 0; G.net.send('p', w.pack(), true); } if (w.host && w.phase === 'fight' && (se += dt) > 0.05 * k) { se = 0; G.net.send('e', w.packEnemies(), true); } }
 }
 const lastTur = [0, 0];
@@ -179,4 +189,9 @@ async function fresh() {
   try { const v = /game\.js\?v=(\w+)/.exec(await (await fetch(location.pathname, { cache: 'reload' })).text())?.[1]; if (v && v !== ver && sessionStorage.tzv !== v && !G.world && (!G.net || !G.joined)) { sessionStorage.tzv = v; location.reload(); } } catch { /* нет сети: играем в то, что есть */ }
 }
 fresh(); setInterval(fresh, 20000); document.addEventListener('visibilitychange', fresh);
+cl.start({
+  say: (a, b) => ui.toast(a, b), state: () => ui.gbtn(),
+  data: () => ({ o: save.open, t: save.tokens, p: save.perks, h: save.maxHeat, b: save.best, n: save.name, r: save.runs, a: save.at }),
+  merge: (d) => { const was = JSON.stringify(save), idle = !G.world || G.world.phase === 'lobby'; G.merge(d); if (!save.name && typeof d.n === 'string') save.name = d.n.slice(0, 14); if (idle && d.a > save.at && d.r && typeof d.r === 'object') { save.runs = d.r; save.at = d.a; } if (JSON.stringify(save) !== was) { store(); if (idle) G.refresh(); } },
+});
 G.refresh(); document.fonts?.load("20px 'Dela Gothic One'", 'Башню').then(() => {}); window.game = G; requestAnimationFrame(frame);

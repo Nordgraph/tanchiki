@@ -1,5 +1,5 @@
 // Каждое задание, условие, зона с боссом по одному бою: не падает, не виснет, проходится. node test/all.mjs [goals|muts|zones|aff] [solo|coop]
-import './seed.mjs'; import { World } from '../src/sim.js'; import { OBJ, MUTS, ZONES, EN, AFFIX, rollCards, ACTS } from '../src/data.js'; import { bot, setSkill } from './bot.mjs';
+import './seed.mjs'; import { World } from '../src/sim.js'; import { OBJ, MUTS, ZONES, EN, AFFIX, rollCards, ACTS } from '../src/data.js'; import { bot, setSkill } from '../src/bot.js';
 const what = process.argv[2] || 'goals', coop = process.argv[3] === 'coop', dt = 1 / 60; setSkill(0.75); let bad = 0;
 function fight(node, zone, layer, zi, o = {}) {
   const Q = [[], []]; const mk = (me) => new World({ me, coop, send: (t, d) => coop && Q[1 - me].push(JSON.stringify([t, d])) }); const A = mk(0), ws = coop ? [A, mk(1)] : [A], S = [{}, {}];

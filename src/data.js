@@ -334,7 +334,7 @@ export function calcStats(tank, b, perks = {}, F = collect(tank, b, perks)) {
   return {
     maxHp: Math.max(20, Math.round(maxHp * up('hpm', 0.3))),
     speed: t.speed * Math.min(1.9, Math.max(0.5, 1 + 0.1 * n('speed') + s('spd') / 100)) * (n('c_sugar') ? 0.85 : 1),
-    dmg: t.dmg * Math.max(0.3, 1 + 0.2 * n('dmg') + 0.04 * pk('dmg') + s('dmg') / 100) * (1 + 0.7 * n('giant')) * Math.pow(0.75, twin) * (n('r_glass') ? 1.8 : 1),
+    dmg: t.dmg * 1.1 * Math.max(0.3, 1 + 0.2 * n('dmg') + 0.04 * pk('dmg') + s('dmg') / 100) * (1 + 0.7 * n('giant')) * Math.pow(0.75, twin) * (n('r_glass') ? 1.8 : 1),
     rate: t.rate * Math.max(0.4, 1 + 0.15 * n('rate') + s('rate') / 100) * Math.pow(0.8, n('giant')) * (n('c_tight') ? 0.85 : 1),
     bspd: Math.min(90, t.bspd * (1 + 0.25 * n('barrel')) * up('bspd', 0.5)),
     life: t.life * (1 + 0.05 * n('barrel')) * up('life', 0.6),

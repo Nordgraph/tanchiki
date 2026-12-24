@@ -1,7 +1,7 @@
 // Снимки всех зон, боссов и экранов без прохождения. node test/look.mjs [url]
 import { chromium } from 'playwright-core'; import fs from 'node:fs'; import path from 'node:path';
 const url = process.argv[2] || 'http://localhost:5190/', only = process.argv[3], out = path.join(import.meta.dirname, 'shots'); fs.mkdirSync(out, { recursive: true });
-const b = await chromium.launch({ channel: 'msedge', headless: true, args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio'] }), code = fs.readFileSync(path.join(import.meta.dirname, 'bot.mjs'), 'utf8').replace(/export /g, '');
+const b = await chromium.launch({ channel: 'msedge', headless: true, args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio'] }), code = fs.readFileSync(path.join(import.meta.dirname, '../src/bot.js'), 'utf8').replace(/export /g, '');
 const S = [ // имя, зона, слой, узел, танк, сборка, секунд
   // имя, биом, акт, слой, узел, танк, сборка, секунд
   ['z-jungle', 3, 0, 2, { t: 'fight', obj: 'convoy' }, 't34', { hp: 9, dmg: 3, saw: 1, g_nade: 1 }, 9], ['z-city', 4, 1, 1, { t: 'fight', obj: 'clear' }, 'abrams', { hp: 9, dmg: 4, napalm: 2, g_wall: 1 }, 10], ['z-port', 5, 2, 1, { t: 'fight', obj: 'survive' }, 'kv2', { hp: 9, dmg: 5, orb: 1, g_decoy: 1 }, 10], ['z-moon', 6, 3, 1, { t: 'fight', obj: 'clear' }, 'tiger', { hp: 9, dmg: 6, g_laser: 1, splitter: 1 }, 10],

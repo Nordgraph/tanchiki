@@ -25,7 +25,7 @@ h1,h2,h3{font-family:var(--d);font-weight:400;line-height:1.05;text-wrap:balance
 .menu h1 span{display:inline-block;transform:rotate(-7deg) translate(.1em,-.04em);transform-origin:0 100%;color:var(--paper);-webkit-text-stroke:10px var(--ink);paint-order:stroke fill}
 .menu .panel{padding:clamp(12px,2.2vh,20px) 20px;display:grid;gap:clamp(9px,1.6vh,14px)}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-label.f{display:flex;align-items:center;gap:10px;font-weight:700}
+label.f{display:flex;align-items:center;gap:10px;font-weight:700}label.f input{flex:1 1 80px;width:80px;min-width:0}
 input[type=text]{flex:1;min-width:0;padding:.55em .8em;border:3px solid var(--ink);border-radius:10px;background:#fff;font-weight:600;user-select:text;-webkit-user-select:text}
 .tabs{display:flex;gap:4px;border-bottom:3px solid var(--ink)}.tabs button{flex:1 1 auto;min-width:0;min-height:44px;padding:4px 4px;border:0;border-radius:9px 9px 0 0;background:none;font-weight:700;font-size:14px;line-height:1.1}.tabs small{display:block;font-size:12px;color:var(--mut);font-weight:600}.tabs button[aria-selected=true]{background:var(--ink);color:var(--paper)}.tabs button[aria-selected=true] small{color:var(--ye)}
 .wide #cl{position:sticky;bottom:0;box-shadow:0 5px 0 var(--ink),0 0 0 8px var(--paper)}.tanks{grid-auto-rows:minmax(44px,max-content);display:grid;grid-template-columns:repeat(5,1fr);gap:6px;height:194px;overflow:auto;align-content:start;scrollbar-width:thin}

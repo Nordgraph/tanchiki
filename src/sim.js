@@ -37,6 +37,7 @@ export class World {
   }
 
   // ================= забег =================
+  duo(two, bot, one) { return !this.coop ? one : this.withBot ? bot : two; } // сложность: вдвоём, с ботом, одному
   startRun(heat, seed = floor(random() * 1e9)) {
     this.emit('run', { heat, seed });
   }
@@ -196,7 +197,7 @@ export class World {
   get crowd() { return 0.58 + 0.05 * this.depth; }
   mul() {
     const d = this.depth, h = this.heat;
-    const q = MUTS[this.node?.mut] || {}; return { hp: (1 + 0.26 * d + 0.06 * d * d + 0.0022 * d * d * d) * (1 + 0.14 * h) * (this.coop ? 1.18 : 0.6) * (q.hp || 1), dmg: (this.coop ? 1.1 : 0.82) * (1 + 0.085 * d) * (1 + 0.09 * h) * (q.dmg || 1), cnt: (this.coop ? 1.25 : 0.72) * (1 + 0.06 * h) * (q.cnt || 1) * this.crowd };
+    const q = MUTS[this.node?.mut] || {}; return { hp: (1 + 0.26 * d + 0.06 * d * d + 0.0022 * d * d * d) * (1 + 0.14 * h) * this.duo(1.18, 0.95, 0.6) * (q.hp || 1), dmg: this.duo(1.1, 1, 0.82) * (1 + 0.085 * d) * (1 + 0.09 * h) * (q.dmg || 1), cnt: this.duo(1.25, 1, 0.72) * (1 + 0.06 * h) * (q.cnt || 1) * this.crowd };
   }
   mob(budget) {
     const d = this.depth, out = []; let types = Object.keys(EN).filter((k) => EN[k].from <= d); types.push(...this.locals(types.length));
@@ -244,7 +245,7 @@ export class World {
     const d = EN[k], m = this.mul();
     let hp = d.hp * m.hp * (!d.boss && d.from < 99 ? this.crowd ** -0.8 : 1);
     const q = MUTS[this.node?.mut]; if (!aff && !d.boss && d.from < 99 && q?.elite && random() < q.elite) aff = this.affix();
-    if (d.boss) hp = bossHp(this.run.zi) * (1 + 0.14 * this.heat) * (this.coop ? 1.1 : 0.42) * (1 + 0.9 * max(0, this.run.zone - 3));
+    if (d.boss) hp = bossHp(this.run.zi) * (1 + 0.14 * this.heat) * this.duo(1.1, 0.8, 0.42) * (1 + 0.9 * max(0, this.run.zone - 3));
     if (aff) hp = hp * (aff === 'big' ? 3.4 : 2.4) + 60;
     this.emit('es', { id: this.id(), k, x: r2(x), y: r2(y), hp: Math.round(hp), aff, born: (d.boss ? 2 : 1) + delay });
   }
@@ -747,7 +748,7 @@ export class World {
       if (e.stun > 0) { e.stun -= dt; e.vx = e.vy = 0; e.aim = 0; continue; }
       this.quirk(e, dt); if (e.dead) continue;
       e.frost = max(0, e.frost - dt);
-      const s = EN[e.k], slow = e.frost > 0 ? (s.boss ? 0.88 : 0.65) : 1, sp = s.spd * slow * (e.aff === 'fast' ? 1.5 : 1) * (MUTS[this.node?.mut]?.spd || 1) * (e.hurry || 1);
+      const s = EN[e.k], slow = e.frost > 0 ? (s.boss ? 0.88 : 0.65) : 1, sp = s.spd * (s.boss ? 1 : 0.88) * slow * (e.aff === 'fast' ? 1.5 : 1) * (MUTS[this.node?.mut]?.spd || 1) * (e.hurry || 1);
       let p = null, pd = 1e9; for (const q of s.boss ? tg : seen) { const d = hypot(q.x - e.x, q.y - e.y) * (q.i === e.tg ? 0.8 : 1) * (q.bait || ((q.tank === 'maus' && q.abT > 0) || q.tn > 0 ? 0.25 : 1)); if (d < pd) { pd = d; p = q; } } if (!p) { e.vx *= 1 - min(1, 4 * dt); e.vy *= 1 - min(1, 4 * dt); e.t += e.st * dt; continue; } e.tg = p.i; pd = hypot(p.x - e.x, p.y - e.y);
       const los = this.free(e.x, e.y, p.x, p.y), pa = atan2(p.y - e.y, p.x - e.x); e.cd -= dt * slow * (e.aff === 'fast' ? 1.3 : 1) * (MUTS[this.node?.mut]?.cd || 1) * (e.hurry || 1) * (s.boss ? 1 : this.crowd ** -0.25); if (!s.boss && s.spd) this.dodge(e, dt);
       if (s.spd && !s.boss && !s.fly && this.flow[this.idx(e.x, e.y)] > 1e8) { if ((e.lost = (e.lost || 0) + dt) > 5) { e.lost = 0; const q = this.spawnPoint(); e.x = q.x; e.y = q.y; } } else e.lost = 0; // замуровало: переезжает
