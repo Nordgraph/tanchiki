@@ -60,10 +60,12 @@ export class Rooms {
   close() { this.dead = true; if (this.info) this.pub('a', { c: this.info().c, x: 1 }); clearInterval(this.timer); for (const b of this.br) b.close(); }
 }
 
+// метка вкладки: переживает обновление страницы, по ней хозяин узнаёт вернувшегося
+const tabId = () => { try { return (sessionStorage.tzu ||= newCode()); } catch { return ''; } };
 export class Net {
   // on: { msg(t,d), up(), down(), state(текст) }
   constructor(code, host, on) {
-    Object.assign(this, { code, host, on, up: false, mode: '', last: 0, seen: new Set(), n: 0, me: newCode(), peer: null, ping: 0, q: Promise.resolve(), closed: false });
+    Object.assign(this, { code, host, on, up: false, mode: '', last: 0, seen: new Set(), n: 0, me: newCode(), peer: null, ping: 0, miss: 0, q: Promise.resolve(), closed: false });
     this.noRtc = /[?&]relay/.test(location.search); this.init();
   }
   async init() {
@@ -75,10 +77,11 @@ export class Net {
     this.br = BROKERS.map((u) => new Mqtt(u, base + (this.host ? 'h' : 'g'), (d) => { this.q = this.q.then(() => this.inBroker(d)).catch(() => {}); }, () => { this.on.state('ready'); if (!this.host) this.hello(); }));
     this.timer = setInterval(() => this.tick(), 1000);
   }
-  hello() { if (!this.up) this.sig({ k: 'hi', id: this.me }); }
+  hello() { if (!this.up) this.sig({ k: 'hi', id: this.me, u: tabId() }); }
   tick() {
     const now = performance.now();
-    if (!this.up) { if (!this.host) this.hello(); return; }
+    if (!this.up) { if (!this.host) { this.hello(); if (++this.miss === 12) this.on.state('gone'); } return; }
+    this.miss = 0;
     this.raw(['!', [Math.round(now), 0]], true);
     if (now - this.last > 9000) this.drop();
     if (this.mode === 'relay' && this.dcOk()) { this.mode = 'p2p'; this.on.state('p2p'); }
@@ -99,16 +102,17 @@ export class Net {
   }
   // три брокера могут доставить вразнобой: ставим сообщения каждого отправителя в очередь по номеру
   order(from, n, o) {
-    const q = ((this.ord ||= {})[from] ||= { next: n, buf: new Map() }); if (n < q.next) return; q.buf.set(n, o);
+    const q = ((this.ord ||= {})[from] ||= { next: 0, buf: new Map() }); // новый отправитель: чуть ждём, чтобы не принять второе сообщение за первое
+    if (n < q.next) return; q.buf.set(n, o);
     const run = () => { while (q.buf.has(q.next)) { const m = q.buf.get(q.next); q.buf.delete(q.next++); this.ch = (this.ch || Promise.resolve()).then(() => this.handle(from, m)).catch(() => {}); } };
-    run(); if (q.buf.size && !q.tm) q.tm = setTimeout(() => { q.tm = 0; if (q.buf.size) { q.next = Math.min(...q.buf.keys()); run(); } }, 350);
+    run(); if (q.buf.size && !q.tm) q.tm = setTimeout(() => { q.tm = 0; if (q.buf.size) { q.next = Math.min(...q.buf.keys()); run(); } }, q.next ? 350 : 120);
   }
   async handle(from, o) {
     if (Array.isArray(o)) { if (from === this.peer) this.recv(o); return; }
     if (this.host) {
-      if (o.k === 'hi') { if (this.up && this.peer !== from) return this.sig({ k: 'full', to: from }); if (this.up || this.peer === from) { if (this.up) this.sig({ k: 'ok', to: from }); return; } this.peer = from; this.offer(from); this.sig({ k: 'ok', to: from }); }
+      if (o.k === 'hi') { if (this.up && this.peer !== from) { if (!o.u || o.u !== this.pu) return this.sig({ k: 'full', to: from }); this.drop(); } if (this.peer === from) return this.sig({ k: 'ok', to: from }); this.peer = from; this.pu = o.u; this.offer(from); this.sig({ k: 'ok', to: from }); }
     } else if (o.to !== this.me) return;
-    if (o.k === 'full') this.on.state('full');
+    if (o.k === 'full') { this.miss = 0; this.on.state('full'); }
     if (o.k === 'ok' && !this.up && !this.host) { this.peer = from; this.sig({ k: 'ok2', to: from }); this.start(); }
     if (o.k === 'ok2' && this.host && from === this.peer && !this.up) this.start();
     if (from !== this.peer) return;
@@ -134,6 +138,8 @@ export class Net {
   }
   raw(m, loose) {
     const s = JSON.stringify(m);
+    // прямой канал замолчал: положение и прицел дублируем через брокер, чтобы напарник не застыл
+    if (this.mode === 'p2p' && loose && performance.now() - this.last > 1200 && this.dcOk()) this.brokerSend(s).catch(() => {});
     if (this.mode === 'p2p' && this.dcOk()) { try { (loose ? this.du : this.dr).send(s); return; } catch {} }
     // порядок сообщений через брокер держим очередью
     this.sq = (this.sq || Promise.resolve()).then(() => this.brokerSend(s)).catch(() => {});
@@ -141,5 +147,5 @@ export class Net {
   send(t, d, loose = false) { if (this.up) this.raw([t, d], loose); }
   // телефон проснулся: старые сокеты могли умереть молча
   wake() { for (const b of this.br || []) b.again(); }
-  close() { if (this.up) this.raw(['bye'], false); this.closed = true; clearInterval(this.timer); for (const b of this.br || []) b.close(); this.kill(); this.up = false; }
+  close() { if (this.up) this.raw(['bye'], false); this.closed = true; clearInterval(this.timer); for (const b of this.br || []) b.close(); this.up = false; const pc = this.pc; this.pc = this.dr = this.du = null; if (pc) { pc.onconnectionstatechange = null; setTimeout(() => pc.close(), 300); } } // сразу не рвём: «пока» должно успеть уйти
 }

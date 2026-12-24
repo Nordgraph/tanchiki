@@ -239,6 +239,12 @@ export class View {
   scr(x, y, h = 0) { V.set(x, h, y).project(this.cam); return [(V.x * 0.5 + 0.5) * this.w, (-V.y * 0.5 + 0.5) * this.h, V.z]; }
 
   // ---------- кадр ----------
+  // Шейдеры собираем один раз и не отпускаем: иначе каждый бой, а то и первый взрыв посреди боя, вешал кадр на 50-150 мс
+  draw() {
+    if (!this.warm) { this.warm = true; this.held = 0; const r = this.r, t = new Tank('scout', '#fff'); // прозрачная точка под полом: призраки и маскировка рисуются этим же шейдером, он нужен готовым с первого кадра
+      t.mat.transparent = true; t.root.position.y = -30; t.root.scale.setScalar(0.001); t.root.traverse((o) => { o.frustumCulled = o.castShadow = false; }); this.world.add(t.root); r.setRenderTarget(this.comp.renderTarget1); r.compile(this.scene, this.cam); r.setRenderTarget(null); }
+    this.comp.render(); for (const ps = this.r.info.programs; this.held < ps.length; this.held++) ps[this.held].usedTimes++;
+  }
   frame(w, dt, ui) {
     this.time += dt; this.g.clearRect(0, 0, this.w, this.h);
     if (this.inLobby) return this.frameLobby(dt);
@@ -302,14 +308,14 @@ export class View {
     this.runPool(this.solid, dt); this.runPool(this.puff, dt); this.runPool(this.hot, dt);
     for (const m of this.rings) if (m.visible) { const u = m.u; u.t += dt; const f = u.t / u.life; if (f >= 1) { m.visible = false; continue; } const s = u.r * (0.25 + 0.75 * (1 - (1 - f) * (1 - f))); m.scale.set(s, 1, s); m.material.opacity = u.op * (1 - f); }
     for (const l of this.boomL) { if (l.u) { l.intensity = l.u; l.u = l.u > 4 ? l.u * (1 - min(1, 9 * dt)) : 0; } else if (!(this.isNight && l === this.boomL[2])) l.intensity = 0; }
-    this.comp.render(); this.overlay(w, dt, ui);
+    this.draw(); this.overlay(w, dt, ui);
   }
   frameLobby(dt) {
     const t = this.time, wide = this.cam.aspect > 1.15; const x0 = this.solo; this.cam.position.set(x0, wide ? 6.4 : 10, wide ? (this.h < 520 ? 23 : x0 ? 17 : 24) : 24); this.cam.lookAt(x0, wide ? 0.9 : -3.5, 0); this.cam.setViewOffset(this.w, this.h, wide ? -this.w * 0.26 : 0, wide ? this.h * (this.h < 520 ? 0.12 : 0.17) : this.h * 0.1, this.w, this.h); // танк в правой половине, над описанием
    
     this.sun.target.position.set(0, 0, 0); this.sun.position.set(-14, 26, 16);
     this.lt.forEach((q, i) => { if (!q) return; const x = i ? 3.3 : -3.3; q.pose(x, 0, (i ? 2.3 : 0.9) + sin(t * 0.5 + i) * 0.35 - (this.lobA || 0), (i ? 2.1 : 1.1) + sin(t * 0.9 + i * 2) * 0.6 - (this.lobA || 0), 0.56 + (q.spin > 0 ? q.spin * q.spin * 5 : 0)); q.spin = max(0, q.spin - dt * 2.4); });
-    this.comp.render(); this.cam.clearViewOffset();
+    this.draw(); this.cam.clearViewOffset();
   }
   runBullets(w, dt) {
     let n = 0, on = 0, rn = 0, tn = 0; const C0 = this.bCore, R = this.bRim; const pc = this.pc || (this.pc = PCOL.map((c) => new THREE.Color(c)));
