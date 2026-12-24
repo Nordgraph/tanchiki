@@ -36,6 +36,30 @@ class Mqtt {
 }
 const str = (s) => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
 
+// Список открытых комнат на тех же брокерах, без сервера и без хранения. Кто смотрит список, раз в 2,5 секунды
+// спрашивает «кто есть?», хозяева комнат отвечают. Никто не смотрит: в эфире тишина. Проверки и localhost живут в своём списке.
+const LIST = 'tnk1/' + (navigator.webdriver || location.hostname === 'localhost' ? 'dev' : 'rooms') + '/';
+export class Rooms {
+  // info: хозяин отдаёт сведения о своей комнате. on: смотрящий получает [{ c код, n имя, t танк, h жара, v версия }]
+  constructor({ info, on }) {
+    Object.assign(this, { info, on, map: new Map(), last: -1e9, ready: false });
+    this.br = BROKERS.map((u) => new Mqtt(u, LIST + (info ? 'q' : 'a'), (d) => (info ? this.tell() : this.got(d)), () => { if (info) this.tell(true); else this.ask(); }));
+    if (!info) this.timer = setInterval(() => { this.ask(); const n = performance.now(); for (const [c, r] of this.map) if (n - r.at > 9000) this.map.delete(c); this.show(); }, 2500);
+  }
+  pub(t, o) { for (const b of this.br) b.pub(LIST + t, enc.encode(JSON.stringify(o))); }
+  ask() { this.pub('q', 1); if (!this.ready) setTimeout(() => { this.ready = true; this.show(); }, 1200); }
+  tell(now) { const n = performance.now(); if (!now && n - this.last < 700) return; this.last = n; this.pub('a', this.info()); }
+  got(d) { // чужие данные: берём только то, что похоже на комнату
+    if (d.length > 400) return; let o; try { o = JSON.parse(dec.decode(d)); } catch { return; }
+    if (!o || !/^[a-z0-9]{8,20}$/.test(o.c)) return;
+    if (o.x) this.map.delete(o.c); else if (this.map.has(o.c) || this.map.size < 40) this.map.set(o.c, { c: o.c, n: String(o.n || '').slice(0, 14), t: String(o.t), h: Math.max(0, Math.min(5, o.h | 0)), v: o.v | 0, at: performance.now() });
+    this.show();
+  }
+  show() { if (!this.dead) this.on([...this.map.values()].sort((a, b) => (a.c < b.c ? -1 : 1)), this.ready); }
+  wake() { for (const b of this.br) b.again(); }
+  close() { this.dead = true; if (this.info) this.pub('a', { c: this.info().c, x: 1 }); clearInterval(this.timer); for (const b of this.br) b.close(); }
+}
+
 export class Net {
   // on: { msg(t,d), up(), down(), state(текст) }
   constructor(code, host, on) {

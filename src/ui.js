@@ -1,5 +1,5 @@
 // Экраны и HUD. Рисует DOM, решения отдаёт в game (main.js) и в мир.
-import { TANKS, UPS, RELICS, CURSES, RARITY, PERKS, EN, OBJ, MUTS, NODES, ZONES, EVENTS, PCOL, GADS, FAM, CLASS, famCount, rollCards, rollRelic, rollGads, gadOf, info } from './data.js';
+import { PROTO, TANKS, UPS, RELICS, CURSES, RARITY, PERKS, EN, OBJ, MUTS, NODES, ZONES, EVENTS, PCOL, GADS, FAM, CLASS, famCount, rollCards, rollRelic, rollGads, gadOf, info } from './data.js';
 import icons from './icons.gen.js';
 import { describe } from './fx.js';
 import { HAZ } from './foes.js';
@@ -38,8 +38,8 @@ export function menu(G) {
   scr.innerHTML = home ? `<div class="menu home">
     <header class="tb"><label class="who1">${pic(s.tank)}<span>Позывной<input type="text" id="nm" maxlength="14" autocomplete="off" spellcheck="false" value="${esc(s.name)}"></span></label><div class="row">${tok}<button id="opt" class="btn gear" aria-label="Настройки" title="Настройки">${ico('cog')}</button></div></header>
     ${logo}
-    <section class="mid">${inRoom ? room(G, host, on, al) : `
-      <button class="duo" id="mk">${pic(s.tank, 0, 'a')}${pic('tiger', 1, 'b')}<b>Играть с кентом</b></button>
+    <section class="mid">${inRoom ? room(G, host, on, al) : G.page === 'rooms' ? roomsPage : `
+      <button class="duo" id="rm">${pic(s.tank, 0, 'a')}${pic('tiger', 1, 'b')}<b>Играть с кентом</b></button>
       ${s.runs?.solo ? `<div class="pair"><button class="btn main cont" id="cs">Продолжить<small>${where(s.runs.solo)}</small></button><button class="btn cont" id="solo">Новый забег<small>${s.mate ? 'с ботом' : 'одному'}, с нуля</small></button></div>` : `<button class="btn big" id="solo">${ico(s.mate ? 'robot-golem' : 'battle-tank')}Играть ${s.mate ? 'с ботом' : 'одному'}</button>`}
       ${s.runs?.duo ? `<p class="note">Ваш забег с ${esc(s.runs.duo.mate?.name || 'напарником')} сохранён (${where(s.runs.duo)}). Создай комнату, там будет «Продолжить».</p>` : ''}${heat(G)}`}</section>
     <nav class="dock"><button id="tk" class="dk">${pic(s.tank, 0, 'pop')}<b>Танки</b></button><button id="hang" class="dk">${ico('upgrade')}<b>Прокачка</b>${deals ? '<i class="bdg" title="Есть на что потратить жетоны">!</i>' : ''}</button>${cloud.on ? `<button id="gg" class="dk">${ico('person')}<b id="ggt">${gtxt()}</b></button>` : ''}</nav>
@@ -50,8 +50,8 @@ export function menu(G) {
   const nm = $('#nm'); if (nm) nm.oninput = () => { G.setName(nm.value); }; if (nm && foc === 'nm') { nm.focus(); nm.setSelectionRange(99, 99); }
   all('.tabs button', (c) => { play('ui'); G.tab = c; menu(G); });
   all('.tanks button', (k) => { play('ui'); G.pickTank(k); });
-  act($('#gg'), () => { play('ui'); G.cloud(); }); act($('#opt'), () => { play('ui'); G.settings(); }); act($('#mk'), () => G.createRoom()); act($('#solo'), () => G.solo()); act($('#hang'), () => hangar(G)); act($('#go'), () => G.start()); act($('#cs'), () => G.resume('solo')); act($('#cd'), () => G.resume('duo')); act($('#leave'), () => G.leave()); act($('#join'), () => G.join());
-  act($('#cp'), async () => { if (G.touch && navigator.share) return navigator.share({ title: 'Башню сорвало', text: 'Заезжай в танчики', url: G.link() }).catch(() => {}); try { await navigator.clipboard.writeText(G.link()); $('#cp').textContent = 'Скопировано'; } catch { $('#ln').select(); } });
+  act($('#gg'), () => { play('ui'); G.cloud(); }); act($('#opt'), () => { play('ui'); G.settings(); }); act($('#rm'), () => G.go('rooms')); act($('#mk'), () => G.createRoom()); act($('#hm'), () => G.go('home')); act($('#kick'), () => G.kick()); if ($('#pub')) $('#pub').onchange = (e) => G.setPriv(!e.target.checked); if ($('#rl')) roomList(G, G.rooms?.ready); act($('#solo'), () => G.solo()); act($('#hang'), () => hangar(G)); act($('#go'), () => G.start()); act($('#cs'), () => G.resume('solo')); act($('#cd'), () => G.resume('duo')); act($('#leave'), () => G.leave()); act($('#join'), () => G.join());
+  act($('#cp'), async () => { if (G.touch && navigator.share) return navigator.share({ title: 'Башню сорвало', text: 'Заезжай в танчики', url: G.link() }).catch(() => {}); try { await navigator.clipboard.writeText(G.link()); $('#cp').textContent = 'Скопировано'; } catch { $('#ln').hidden = false; $('#ln').select(); } });
   scr.querySelectorAll('.heat button').forEach((b) => act(b, () => G.setHeat(+b.dataset.v)));
 }
 const BACK = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 3 6 12l9.5 9 2.5-2.6L11.2 12 18 5.6z"/></svg>';
@@ -69,13 +69,19 @@ function tanksPage(G, s, cur, t, own, tok) {
 }
 const where = (r) => `${ZONES[r.run.zi].n}, зона ${r.run.zone + 1}, точка ${Math.min(5, r.run.layer + 2)}`;
 function heat(G) { const m = G.save.maxHeat; return !m ? '' : `<div class="heat" title="Жара делает врагов злее, а жетонов даёт больше"><b>${ico('flame')}Жара</b>${[0, 1, 2, 3, 4, 5].slice(0, m + 1).map((i) => `<button data-v="${i}" aria-label="Жара ${i}" aria-pressed="${G.save.heat === i}" class="${i && i <= G.save.heat ? 'lit' : ''}" ${i > m ? 'disabled' : ''}>${i}</button>`).join('')}</div>`; }
+const roomsPage = `<div class="panel rooms"><h2>Комнаты</h2><div id="rl"></div><div class="row"><button class="btn main" id="mk">Создать комнату</button><button class="btn" id="hm">Назад</button></div></div>`;
+export function roomList(G, ok) {
+  const e = $('#rl'); if (!e) return;
+  const h = G.list.map((r) => { const t = Object.hasOwn(TANKS, r.t) ? r.t : 't34', old = r.v !== PROTO; return `<button class="rm" data-v="${r.c}" ${old ? 'disabled' : ''}>${pic(t, 1)}<span><b>${esc(r.n || 'Без позывного')}</b><small>${old ? 'Другая версия игры, обновите страницу оба' : TANKS[t].name + (r.h ? `, жара ${r.h}` : '')}</small></span>${old ? '' : '<em>Зайти</em>'}</button>`; }).join('') || `<p class="note">${ok ? 'Сейчас никто не ждёт. Создай свою комнату, и друг увидит её здесь.' : 'Ищу комнаты…'}</p>`;
+  if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; all('.rm', (c) => { play('ui'); G.enter(c); }, e); }
+}
 function room(G, host, on, al) {
   if (G.guest && !G.joined) return `<h2 class="inv">Тебя зовут в бой</h2><button class="duo" id="join">${pic(G.save.tank, 0, 'a')}${pic('tiger', 1, 'b')}<b>Заехать</b></button><p class="note">Впиши позывной слева вверху и выбери танк, если хочешь другой.</p>`;
-  const wait = { full: 'В комнате уже двое. Если это ты перезашёл, подожди пару секунд.', off: 'Ищу связь с комнатой…' }[G.netState] || (host ? 'Жду напарника. Скинь ему ссылку.' : 'Стучусь в комнату…'), me = G.world?.me || 0;
+  const wait = { full: 'В комнате уже двое. Если это ты перезашёл, подожди пару секунд.', off: 'Ищу связь с комнатой…' }[G.netState] || (host ? 'Жду напарника' : 'Стучусь в комнату…'), me = G.world?.me || 0;
   const slot = (i, k, n, sub, empty) => `<div class="slot ${empty ? 'empty' : ''}" style="--c:${PCOL[i]}">${empty ? '<i class="q">?</i>' : pic(k, i)}<b>${esc(n)}</b><small>${sub}</small></div>`, meS = slot(me, G.save.tank, G.save.name || 'Ты', TANKS[G.save.tank].name), alS = on ? slot(1 - me, al.tank, al.name || 'Напарник', al.active ? `на месте, ${G.net.ping} мс${G.net.mode === 'p2p' ? '' : ', через ретранслятор'}` : 'заезжает') : slot(1 - me, '', 'Напарник', wait, 1);
   return `<div class="slots">${me ? alS + meS : meS + alS}</div>
-  ${host ? `<div class="link"><input type="text" id="ln" readonly value="${esc(G.link())}" aria-label="Ссылка на комнату"><button class="btn" id="cp">${G.touch && navigator.share ? 'Отправить' : 'Скопировать'}</button></div>${heat(G)}` : `<p class="note">Забег запускает ${on ? esc(al.name) : 'хозяин комнаты'}. Жара: ${G.world.heat}</p>`}
-  <div class="row">${host && G.save.runs?.duo ? `<button class="btn go" id="cd" ${on ? '' : 'disabled'}>Продолжить<small>${where(G.save.runs.duo)}</small></button>` : ''}${host ? `<button class="btn main" id="go" ${on ? '' : 'disabled'}>${G.save.runs?.duo ? 'Новый забег' : 'Поехали'}</button>` : ''}<button class="btn" id="leave">Выйти</button></div>${G.warn ? `<p class="note bad">${esc(G.warn)}</p>` : ''}`;
+  ${host ? `${on ? `<input type="text" id="ln" readonly hidden value="${esc(G.link())}">` : `<div class="link"><label class="pub"><input type="checkbox" id="pub" ${G.save.priv ? '' : 'checked'}>Видна в комнатах</label><input type="text" id="ln" readonly hidden value="${esc(G.link())}" aria-label="Ссылка на комнату"><button class="btn sm" id="cp">${G.touch && navigator.share ? 'Отправить ссылку' : 'Скопировать ссылку'}</button></div><p class="note">${G.save.priv ? 'В списке комнаты нет, зайти можно только по ссылке.' : `Друг нажмёт «Играть с кентом» и найдёт тебя по позывному${G.save.name ? '' : '. Впиши его слева вверху'}.`}</p>`}${heat(G)}` : `<p class="note">Забег запускает ${on ? esc(al.name) : 'хозяин комнаты'}. Жара: ${G.world.heat}</p>`}
+  <div class="row">${host && G.save.runs?.duo ? `<button class="btn go" id="cd" ${on ? '' : 'disabled'}>Продолжить<small>${where(G.save.runs.duo)}</small></button>` : ''}${host ? `<button class="btn main" id="go" ${on ? '' : 'disabled'}>${G.save.runs?.duo ? 'Новый забег' : 'Поехали'}</button>` : ''}${host && on ? '<button class="btn" id="kick">Выгнать</button>' : ''}<button class="btn" id="leave">Выйти</button></div>${G.warn ? `<p class="note bad">${esc(G.warn)}</p>` : ''}`;
 }
 
 export function hangar(G) {
