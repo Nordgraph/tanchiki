@@ -86,7 +86,7 @@ export class World {
       case 'ar': if (this.host) for (const e of this.enemies) if (!e.born && hypot(e.x - d.x, e.y - d.y) < d.r + e.r) { if (d.k === 'chill') e.frost = max(e.frost, 2.5); else e.acid = max(e.acid || 0, 4); } this.fx('ring', { x: d.x, y: d.y, r: d.r, c: d.k === 'chill' ? '#9fe4ff' : '#a8ff5a' }); break;
       case 'st': { const e = this.enemy(d[0]); if (!e || !this.host) break; const bs = EN[e.k].boss ? 0.3 : 1; if (d[1] === 'frz') { e.stun = max(e.stun || 0, d[2] * bs); e.frost = max(e.frost, 2.5); } else if (d[1] === 'acidt') e.acid = 4; else { e.burn = 2; e.burnD = max(e.burnD, d[3] * d[2]); e.burnBy = from; } break; }
       case 'healq': this.heal(this.my, this.my.st.maxHp * d); break;
-      case 'shd': this.my.sh = min(6, this.my.sh + d); this.fx('ring', { x: this.my.x, y: this.my.y, r: 2.6, c: '#8fe8ff' }); break;
+      case 'shd': this.my.sh = min(3, this.my.sh + d); this.fx('ring', { x: this.my.x, y: this.my.y, r: 2.6, c: '#8fe8ff' }); break;
       case 'rv': if (this.my.state === 'down') this.revive(this.my, 0.5); break;
       case 'vx': this.vx.push({ ...d, max: d.t, tk: 0 }); break;
       case 'ln': this.lanes.push({ ...d, max: d.t, a: 0 }); this.fx('warn', d); break;
@@ -123,7 +123,8 @@ export class World {
   }
   cleanse() { const p = this.my; const c = Object.keys(p.b).filter((k) => CURSES[k]); if (!c.length) return null; const id = c[floor(random() * c.length)]; delete p.b[id]; this.recalc(p); this.sendBuild(); return id; }
   sendBuild(got) { const p = this.my; this.send('build', { b: p.b, tank: p.tank, name: p.name, perks: p.perks, got }); }
-  heal(p, v) { if (p.state !== 'ok') return; const h = min(v * p.st.heal, p.st.maxHp - p.hp); if (h > 0) { p.hp += h; if (h >= 1) this.fx('heal', { x: p.x, y: p.y, v: h }); } }
+  heal(p, v) { // в бою чинит не больше 6% прочности в секунду, запас на разовый ремонт 40%
+    if (p.state !== 'ok') return; let h = min(v * p.st.heal, p.st.maxHp - p.hp); if (this.phase === 'fight') { const m = p.st.maxHp; p.hq = min(m * 0.4, (p.hq ?? m * 0.4) + (this.time - (p.hqT || 0)) * m * 0.06); p.hqT = this.time; h = min(h, p.hq); p.hq -= max(0, h); } if (h > 0) { p.hp += h; if (h >= 1) this.fx('heal', { x: p.x, y: p.y, v: h }); } }
 
   get depth() { return this.run ? this.run.zone * 5 + max(0, this.run.layer) : 0; }
   options() { const r = this.run; if (r.opts) return r.opts.map((_, i) => i); return r.layer < 0 ? [0] : r.map[r.layer][r.idx].to; }
@@ -198,7 +199,7 @@ export class World {
   get crowd() { return 0.58 + 0.05 * this.depth; }
   mul() {
     const d = this.depth, h = this.heat;
-    const q = MUTS[this.node?.mut] || {}; return { hp: (1 + 0.26 * d + 0.06 * d * d + 0.0022 * d * d * d) * (1 + 0.14 * h) * this.duo(0.92, 0.72, 0.5) * (q.hp || 1), dmg: this.duo(0.82, 0.84, 0.64) * (1 + 0.085 * d) * (1 + 0.09 * h) * (q.dmg || 1), cnt: this.duo(1.1, 0.86, 0.7) * (1 + 0.06 * h) * (q.cnt || 1) * this.crowd };
+    const q = MUTS[this.node?.mut] || {}; return { hp: (1 + 0.26 * d + 0.06 * d * d + 0.0022 * d * d * d) * (1 + 0.07 * max(0, d - 4)) * (1 + 0.14 * h) * this.duo(0.92, 0.72, 0.5) * (q.hp || 1), dmg: this.duo(0.82, 0.84, 0.64) * (1 + 0.085 * d + 0.004 * max(0, d - 4) ** 2) * (1 + 0.09 * h) * (q.dmg || 1), cnt: this.duo(1.1, 0.86, 0.7) * (1 + 0.06 * h) * (q.cnt || 1) * this.crowd };
   }
   mob(budget) {
     const d = this.depth, out = []; let types = Object.keys(EN).filter((k) => EN[k].from <= d); types.push(...this.locals(types.length));
@@ -402,7 +403,7 @@ export class World {
     if (random() < p.st.dodge + this.dyn(p, 'dodge') / 100) { p.inv = 0.1; this.fxr('text', { x: r2(p.x), y: r2(p.y), s: 'рикошет' }); return true; }
     if (b.shield && p.shT <= 0) { p.shT = 12 / b.shield; p.inv = 0.4; this.fxr('text', { x: r2(p.x), y: r2(p.y), s: 'щит' }); return true; }
     if ((p.tank === 'maus' && p.abT > 0) || p.tn > 0) d *= 0.25; if (this.inSmoke(p)) d *= 0.35;
-    const lo = p.hp > p.st.maxHp * 0.34; d *= p.st.taken * max(0.35, 1 + this.dyn(p, 'taken') / 100); p.tk += min(d, p.hp); p.hp -= d; p.inv = 0.22; p.safe = 0;
+    const lo = p.hp > p.st.maxHp * 0.34; d *= p.st.taken * max(0.6, 1 + this.dyn(p, 'taken') / 100); p.tk += min(d, p.hp); p.hp -= d; p.inv = 0.22; p.safe = 0;
     if (b.r_cuckoo && p.cuck <= 0) { p.cuck = 8; this.emit('emp', { x: r2(p.x), y: r2(p.y), r: 9, t: 1, i: p.i }); }
     this.fxr('hurt', { i: p.i, x: r2(p.x), y: r2(p.y), d: Math.round(d) });
     if (b.thorns && p.thorn <= 0) { p.thorn = 1.2; const l = []; const n = 6 + 6 * b.thorns; for (let i = 0; i < n; i++) l.push(this.mkB(p, p.x, p.y, (i / n) * TAU, 24, p.st.dmg * 0.6 + 6, 0.18, 0.4)); this.shoot(p, l); }
@@ -618,8 +619,14 @@ export class World {
     const m = [e.id, r2(dmg), r2(o.burn || 0), o.frost || 0, o.kb || 0, r2(a)];
     if (this.host) this.applyHit(e, dmg, this.me, m); else { e.last[1] = this.time; this.send('he', m); }
   }
+  // броня босса: чем больше урона в секунду, тем меньше проходит. Сильная сборка бьёт его быстрее слабой, но одним залпом не снимет никакая
+  gate(e, dmg) {
+    if (!EN[e.k].boss || !this.host) return dmg;
+    e.dq = (e.dq || 0) * Math.exp(e.dqT - this.time || 0) + dmg; e.dqT = this.time; const r = (e.dq * [24, 32, 44, 60][min(3, this.run.zone)]) / e.max; return r > 1 ? dmg * r ** -0.8 : dmg;
+  }
   applyHit(e, dmg, by, m) {
     if (e.inv || e.hp <= 0) return;
+    dmg = this.gate(e, dmg);
     e.last[by] = this.time; e.hp -= dmg; e.by = by; e.hitT = this.time;
     if (!this.host) return; this.onHit(e);
     if (m[2]) { e.burn = 2; e.burnD = max(e.burnD, m[2]); e.burnBy = by; }
@@ -745,7 +752,7 @@ export class World {
     for (const e of [...this.enemies]) {
       if (e.dead) continue; e.age += dt; if (e.mk) e.mk = max(0, e.mk - dt); e.healed = max(0, (e.healed || 0) - dt);
       if (e.born > 0) { e.born = max(0, e.born - dt); if (!e.born) this.fx('land', e); continue; }
-      if (e.burn > 0) { e.burn -= dt; e.bt = (e.bt || 0) + dt; if (e.bt > 0.4) { e.bt = 0; e.hp -= e.burnD * 0.4; if (e.hp <= 0) { this.kill(e, e.burnBy ?? 0); continue; } } if (e.burn <= 0) e.burnD = 0; }
+      if (e.burn > 0) { e.burn -= dt; e.bt = (e.bt || 0) + dt; if (e.bt > 0.4) { e.bt = 0; e.hp -= this.gate(e, e.burnD * 0.4); if (e.hp <= 0) { this.kill(e, e.burnBy ?? 0); continue; } } if (e.burn <= 0) e.burnD = 0; }
       if (e.stun > 0) { e.stun -= dt; e.vx = e.vy = 0; e.aim = 0; continue; }
       this.quirk(e, dt); if (e.dead) continue;
       e.frost = max(0, e.frost - dt);

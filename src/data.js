@@ -7,7 +7,7 @@ import { EVENTS2 } from './content/events.js';
 import { PLACES, MUTS2, OBJ2 } from './content/places.js';
 export { FAM, CLASS };
 export const T = 2, W = 32, H = 22, WW = W * T, HH = H * T;
-export const PROTO = 6;
+export const PROTO = 7;
 export const PCOL = ['#ff7a2f', '#19c3b2'];
 
 export function rng(seed) {
@@ -194,7 +194,7 @@ export const EN = {
   boss6: { n: 'Луноход', boss: 1, hp: 1, spd: 4.4, r: 3.3, pref: 11, range: 60, cd: 1, bspd: 12, dmg: 11, cost: 0, scrap: 110, from: 99 },
 };
 // прочность босса зависит от акта, а не от того, кто выпал
-export const BOSS_HP = [8000, 28000, 95000, 230000];
+export const BOSS_HP = [8000, 34000, 140000, 420000];
 export const AFFIX = { fast: 'Шальной', ring: 'Кольцевой', regen: 'Живучий', split: 'Матрёшка', big: 'Громила', guard: 'Опекун', thorn: 'Колючий', blast: 'Взрывной', cloak: 'Призрачный', fire: 'Огненный', acid: 'Ядовитый', frost: 'Морозный', hom: 'Липучий', twin: 'Двойной', aim: 'Меткий', mines: 'Сапёр', rage: 'Бешеный', jump: 'Прыгучий', storm: 'Грозовой', revive: 'Бессмертный' };
 
 export const ZONES = [
@@ -366,9 +366,9 @@ export function calcStats(tank, b, perks = {}, F = collect(tank, b, perks)) {
     magnet: (4 + 5 * n('magnet')) * up('mag'),
     scrapMul: (1 + 0.25 * n('magnet') + s('scrap') / 100) * (n('r_purse') ? 1.6 : 1) * (n('c_hole') ? 0.5 : 1),
     regen: n('regen') + s('regen'),
-    taken: (n('c_target') ? 1.2 : 1) * Math.max(0.35, 1 + s('taken') / 100),
+    taken: (n('c_target') ? 1.2 : 1) * Math.max(0.5, 1 + s('taken') / 100),
     ric: n('ric') + s('ric'), hom: (n('homing') ? 4 : 0) + 3 * s('hom'), drone: n('drone') + s('drone'), saw: n('saw') + s('saw'), aura: (n('r_uran') ? 1 : 0) + s('aura'), pow, boomr: (n('r_powder') ? 1.35 : 1) * up('boomr'),
-    burn: 0.4 * n('burn') + s('burn') / 100, burnm: up('burnm'), frost: n('frost') + s('frost'), gads: (n('r_mag') ? 2 : 1) + s('gads'), gcool: Math.pow(0.8, n('pouch')) * cut(s('gcool')), heal: up('heal'), hearts: up('hearts', 0), dodge: Math.min(0.45, 0.12 * n('slope') + s('dodge') / 100), ram: up('ram'), luck: s('luck'), price: Math.max(0.45, 1 + s('price') / 100), lives: s('lives'), reroll: s('reroll'),
+    burn: 0.4 * n('burn') + s('burn') / 100, burnm: up('burnm'), frost: n('frost') + s('frost'), gads: (n('r_mag') ? 2 : 1) + s('gads'), gcool: Math.pow(0.8, n('pouch')) * cut(s('gcool')), heal: up('heal'), hearts: up('hearts', 0), dodge: Math.min(0.35, 0.12 * n('slope') + s('dodge') / 100), ram: up('ram'), luck: s('luck'), price: Math.max(0.45, 1 + s('price') / 100), lives: s('lives'), reroll: s('reroll'),
   };
 }
 

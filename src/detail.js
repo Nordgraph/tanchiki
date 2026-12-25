@@ -12,7 +12,7 @@ function probe(parts) {
 const SEG = ['1110111', '0010010', '1011101', '1011011', '0111010', '1101011', '1101111', '1010010', '1111111', '1111011'];
 const digit = (n, x, y, z, s, k) => [...SEG[n]].flatMap((on, i) => (on === '1' ? [B(...[[k, k * 0.24], [k * 0.24, k], [k * 0.24, k], [k, k * 0.24], [k * 0.24, k], [k * 0.24, k], [k, k * 0.24]][i], 0.03, CREAM, x + s * [0, -0.5, 0.5, 0, -0.5, 0.5, 0][i] * k, y + [1, 0.5, 0.5, 0, -0.5, -0.5, -1][i] * k, z, sh)] : []));
 
-export function detail(kind, c, d) {
+export function detail(kind, c, d, noNum) {
   const dark = shade(c, -0.14), num = [...kind].reduce((s, q) => s * 31 + q.charCodeAt(0), 7) % 90 + 10, H0 = probe(d.body), T = d.turret.length ? probe(d.turret) : null;
   if (H0) {
     const { b, top, end } = H0, L = b.max.x - b.min.x, W = b.max.z - b.min.z, X = (f) => b.min.x + L * f, put = (x, z, f) => { const y = top(x, z); if (y !== undefined && y < d.ty + 0.35) d.body.push(...f(y)); };
@@ -35,7 +35,7 @@ export function detail(kind, c, d) {
     for (const s of [-1, 1]) {
       const y = Hh * 0.38, z1 = side(cx - L * 0.18, y, s), z2 = side(cx + L * 0.12, y, s);
       if (z1 && z2 && Math.abs(z1 - z2) < 0.12) { const z = s * (Math.max(z1, z2) + 0.06), k = L * 0.32; if (s > 0) d.turret.push(C(0.02, 0.02, k, INK, cx - L * 0.03, y + 0.09, z, { rz: H, s: 6 }), ...[-0.45, 0.45].map((q) => B(0.03, 0.03, 0.12, INK, cx - L * 0.03 + q * k, y + 0.09, z - s * 0.05, sh))); else d.turret.push(...[0, 1, 2].map((i) => B(0.13, 0.2, 0.06, '#3a383e', cx - L * 0.15 + i * 0.15, y + 0.02, z + 0.02, { r: 0.02 }))); }
-      const zn = side(cx - L * 0.3, y, s); if (zn && Hh > 0.36) { const k = Math.min(0.1, Hh * 0.17); d.turret.push(...digit(Math.floor(num / 10), cx - L * 0.3 - s * k * 0.85, y, s * (zn + 0.025), s, k), ...digit(num % 10, cx - L * 0.3 + s * k * 0.85, y, s * (zn + 0.025), s, k)); }
+      const zn = side(cx - L * 0.3, y, s); if (zn && Hh > 0.36 && !noNum) { const k = Math.min(0.1, Hh * 0.17); d.turret.push(...digit(Math.floor(num / 10), cx - L * 0.3 - s * k * 0.85, y, s * (zn + 0.025), s, k), ...digit(num % 10, cx - L * 0.3 + s * k * 0.85, y, s * (zn + 0.025), s, k)); }
       const yp = top(cx + L * 0.2, s * W * 0.2); if (yp > Hh * 0.35) d.turret.push(B(0.08, 0.08, 0.12, INK, cx + L * 0.2, yp + 0.03, s * W * 0.2, { r: 0.02 }), B(0.02, 0.045, 0.09, '#9fdcff', cx + L * 0.2 + 0.042, yp + 0.04, s * W * 0.2, sh));
       for (let i = 0; i < 3; i++) { const x = cx - L * (0.02 + i * 0.13), y0 = top(x, s * W * 0.36); if (y0 > Hh * 0.3) d.turret.push(C(0.022, 0.022, 0.03, STEEL, x, y0 + 0.008, s * W * 0.36, { s: 6 })); }
     }
@@ -50,11 +50,11 @@ export function bores(d) {
   for (const o of G.values()) d.barrel.push(C(o.r * 0.62, o.r * 0.62, 0.03, '#0c0b0e', o.x + 0.004, o.y, o.z, { rz: H, s: 12 })); return d;
 }
 // краска: пятна, потёртости и пыль понизу. Считается в шейдере, поэтому бесплатно ложится на все танки
-export function weather(m) {
+export function weather(m, camo) {
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;varying float vH;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP=position;vH=(modelMatrix*vec4(position,1.)).y;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;varying float vH;float h3(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}')
-      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat wn=n3(vP*3.3+9.)*.6+n3(vP*10.)*.4;diffuseColor.rgb*=mix(.84,1.08,wn);diffuseColor.rgb*=1.-.13*smoothstep(.5,.56,n3(vP*1.9+31.));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.46,.45,.44),.28*smoothstep(.8,.88,n3(vec3(vP.x*7.,vP.y*19.,vP.z*7.))));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.25,.16),.45*smoothstep(.75,.05,vH)*(.4+wn));')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat wn=n3(vP*3.3+9.)*.6+n3(vP*10.)*.4;diffuseColor.rgb*=mix(.84,1.08,wn);'+(camo?'{float ca=n3(vec3(vP.x*1.7,vP.y*.9,vP.z*1.7)+31.);diffuseColor.rgb*=1.-.4*smoothstep(.55,.575,ca);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.16+.02,smoothstep(.36,.335,ca));}':'diffuseColor.rgb*=1.-.13*smoothstep(.5,.56,n3(vP*1.9+31.));')+'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.46,.45,.44),.14*smoothstep(.8,.88,n3(vec3(vP.x*7.,vP.y*19.,vP.z*7.))));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.25,.16),.45*smoothstep(.75,.05,vH)*(.4+wn));')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+(wn-.4)*.5,.2,1.);');
-  }; m.customProgramCacheKey = () => 'краска'; return m;
+  }; m.customProgramCacheKey = () => 'краска' + !!camo; return m;
 }

@@ -29,7 +29,7 @@ export const FX = {
   },
   buff(p, k, t, v, id) { const q = p.bf.find((o) => o.id === id); if (q) { q.t = max(q.t, t); q.v = v; } else p.bf.push({ k, t, v, id }); },
   tickFx(p, dt) { // раз в шаг для своего танка
-    p.bf = p.bf.filter((q) => (q.t -= dt) > 0); p.kilT += dt; p.dshT += dt; p.gh = max(0, p.gh - dt); p.tn = max(0, p.tn - dt); p.swT = max(0, p.swT - dt); p.tdr = p.tdr.filter((q) => (q.t -= dt) > 0); p.fxN = max(0, p.fxN - dt * 60);
+    p.bf = p.bf.filter((q) => (q.t -= dt) > 0); p.kilT += dt; p.dshT += dt; p.gh = max(0, p.gh - dt); p.tn = max(0, p.tn - dt); p.swT = max(0, p.swT - dt); p.tdr = p.tdr.filter((q) => (q.t -= dt) > 0); p.fxN = max(0, p.fxN - dt * 12);
     if ((p.dyT -= dt) <= 0) { p.dyT = 0.12; this.updateDyn(p); }
     if (this.phase !== 'fight' || p.state !== 'ok') return;
     if (!p.st0 && this.fightT > 0.9) { p.st0 = 1; this.trig('start'); }
@@ -43,7 +43,8 @@ export const FX = {
     const p = this.my, l = p.trg?.[on]; if (!l || (this.phase !== 'fight' && on !== 'pick')) return;
     for (const t of l) { if (t.n > 1 && ++t.x < t.n) continue; if (t.n > 1) t.x = 0; if (t.ch < 1 && random() > t.ch * t.m) continue; if (t.cd && this.time - t.last < t.cd) continue; t.last = this.time; this.runT(p, t, ctx); }
   },
-  runT(p, t, ctx) { if (p.fxN > 40) return; p.fxN++; const k = t.ch < 1 ? 1 : t.m; this.op(p, t.op, t.a, { ...ctx, at: POS[t.on] && ctx.x !== undefined, on: t.on }, k); },
+  runT(p, t, ctx) { if (p.fxN > 14) return; p.fxN++; // срабатываний не больше дюжины в секунду
+    const k = t.ch < 1 ? 1 : t.m; this.op(p, t.op, t.a, { ...ctx, at: POS[t.on] && ctx.x !== undefined, on: t.on }, k); },
   runOps(p, src, inp) { for (const t of parse(src).t) this.op(p, t.op, t.a, { inp, act: 1 }, 1); },
   fxd(p) { return (this.dmgOf(p) * p.st.pellets * min(2, p.st.barrels) * 0.55 + 13 * this.pw()) * (p.st.pow + this.dyn(p, 'pow') / 100); },
   someone(p, R) { return [...this.enemies].filter((e) => !e.born && !e.dead && hypot(e.x - p.x, e.y - p.y) < R).sort((a, b) => hypot(a.x - p.x, a.y - p.y) - hypot(b.x - p.x, b.y - p.y)); },
@@ -56,7 +57,8 @@ export const FX = {
       case 'nova': this.blast(x, y, a[0] * br, E * 1.1 * m1, 'salute', 1); break;
       case 'ring': shots(min(40, a[0]), TAU / a[0], 0.42 * m1, random() * 6, { k: 3 }); break;
       case 'fan': shots(a[0], min(0.16, 1.5 / a[0]), 0.42 * m1, p.t, { k: 3 }); break;
-      case 'missile': { const N = min(14, a[0] * n), l = []; for (let i = 0; i < N; i++) { const q = p.t + (i - (N - 1) / 2) * 0.42; l.push(this.mkB(p, x + cos(q), y + sin(q), q, 19, E * 0.62 * (a[1] ?? 1), 0.3, 1.9, { boom: 2 * br, hom: 8, k: 2, fl: 16 })); } this.shoot(p, l); break; }
+      case 'missile': { const N = min(14, a[0] * n, 12 - this.bullets.filter((b) => b.mine && b.k === 2 && b.life > 0).length), l = []; // в воздухе не больше 12 своих ракет
+        for (let i = 0; i < N; i++) { const q = p.t + (i - (N - 1) / 2) * 0.42; l.push(this.mkB(p, x + cos(q), y + sin(q), q, 19, E * 0.62 * (a[1] ?? 1), 0.3, 1.9, { boom: 2 * br, hom: 8, k: 2, fl: 16 })); } this.shoot(p, l); break; }
       case 'bolt': for (const e of (at ? [...this.enemies].filter((q) => !q.born && !q.dead && hypot(q.x - x, q.y - y) < 12).sort(() => random() - 0.5) : this.someone(p, 21)).slice(0, a[0] + n - 1)) { this.fxr('bolt', { x: r2(e.x), y: r2(e.y) }); this.hit(e, E * 0.8 * (a[1] ?? 1), hitO); } break;
       case 'arc': { let q = at && c.e ? this.enemy(c.e) || { x, y } : { x, y }; const pts = [[r2(x), r2(y)]], used = new Set([c.e]); for (let i = 0; i < a[0]; i++) { let b = null, bd = i || at ? 8 : 15; for (const e of this.enemies) if (!e.born && !e.dead && !used.has(e.id)) { const d = hypot(e.x - q.x, e.y - q.y); if (d < bd) { bd = d; b = e; } } if (!b) break; used.add(b.id); pts.push([r2(b.x), r2(b.y)]); this.hit(b, E * 0.6 * m1, hitO); q = b; } if (pts.length > 1) this.fxr('arc', pts); break; }
       case 'mine': for (let i = 0; i < min(10, a[0] * n); i++) { const R = i ? 1.6 + i * 0.35 : 0, q = i * 2.4; this.emit('mn', { id: this.id(), own: p.i, x: r2(clamp(x + cos(q) * R, 1, WW - 1)), y: r2(clamp(y + sin(q) * R, 1, HH - 1)), r: r2(3.2 * br), dmg: r2(E * 1.5) }); } break;
@@ -68,7 +70,7 @@ export const FX = {
       case 'theal': this.heal(p, p.st.maxHp * a[0] / 100 * n); if (this.ally.active) this.send('healq', a[0] / 100 * n); this.fxr('ring', { x: r2(p.x), y: r2(p.y), r: 7, c: '#6dff9a' }); break;
       case 'tshield': if (this.ally.active) this.send('shd', a[0]); // и себе
       // falls through
-      case 'shield': p.sh = min(6, p.sh + a[0] * n); this.fxr('ring', { x: r2(p.x), y: r2(p.y), r: 2.6, c: '#8fe8ff' }); break;
+      case 'shield': p.sh = min(3, p.sh + a[0] * n); this.fxr('ring', { x: r2(p.x), y: r2(p.y), r: 2.6, c: '#8fe8ff' }); break;
       case 'inv': p.inv = max(p.inv, a[0]); break;
       case 'rage': this.buff(p, 'dmg', a[0], a[1] * n, 'dmg' + a[1] + c.on); break; case 'fast': this.buff(p, 'rate', a[0], a[1] * n, 'rate' + a[1] + c.on); break; case 'rush': this.buff(p, 'spd', a[0], a[1], 'spd' + a[1] + c.on); break;
       case 'scrap': p.scrap = max(0, p.scrap + a[0] * n); if (a[0] < 0) this.fx('text', { x: p.x, y: p.y, s: a[0] }); break;
