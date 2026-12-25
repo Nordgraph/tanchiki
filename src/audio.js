@@ -10,9 +10,15 @@ export function initAudio(only) {
   // выстрелы и взрывы идут через перегруз и короткое эхо открытого поля
   shot = ac.createGain(); const ws = ac.createWaveShaper(), cv = ac.createConvolver(), wet = ac.createGain(), ir = ac.createBuffer(2, ac.sampleRate * 1.3, ac.sampleRate); ws.curve = Float32Array.from({ length: 513 }, (_, i) => Math.tanh(((i - 256) / 256) * 2.1)); for (let c2 = 0; c2 < 2; c2++) { const q = ir.getChannelData(c2); let lp = 0; for (let i = 0; i < q.length; i++) { const f = i / q.length; lp += (Math.random() * 2 - 1 - lp) * (0.5 - 0.42 * f); q[i] = lp * (1 - f) ** 3.2 * (i < 900 ? i / 900 : 1); } } cv.buffer = ir; wet.gain.value = 0.3; shot.connect(ws); ws.connect(sfx); ws.connect(cv).connect(wet).connect(sfx);
   noise = ac.createBuffer(1, ac.sampleRate * 1.5, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  next = ac.currentTime + 0.1; setInterval(tick, 40); for (const n of SND) fetch(`snd/${n}.mp3?1`).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((b) => (smp[n] = b)).catch(() => { /* без файла сыграет простой звук */ });
+  next = ac.currentTime + 0.1; setInterval(tick, 40); SND.forEach(load);
 }
-const SND = ['auto1', 'auto2', 'small1', 'small2', 'mid1', 'mid2', 'big1', 'big2', 'huge', 'hit1', 'hit2', 'boom1', 'boom2', 'blast1', 'blast2', 'ric1', 'ric2', 'hitme'], smp = {};
+const load = (n) => { if (asked[n]) return; asked[n] = 1; fetch(`snd/${n}.mp3?2`).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((b) => { if (n[1] === '_') { const d = b.getChannelData(0), N = b.sampleRate * 0.05 | 0, A = Math.round(b.sampleRate * 0.1), E = Math.round(b.sampleRate * 2.5); for (let i = 0; i < N; i++) d[E - N + i] += (d[A - N + i] - d[E - N + i]) * (i + 1) / N; } smp[n] = b; }).catch(() => { /* без файла сыграет простой звук */ }); };
+const SND = ['auto1', 'auto2', 'small1', 'small2', 'mid1', 'mid2', 'big1', 'big2', 'huge', 'hit1', 'hit2', 'boom1', 'boom2', 'blast1', 'blast2', 'ric1', 'ric2', 'hitme', 'e_track'], smp = {}, asked = {};
+// голос танка: «ключ пушка высота мотор высота». Пушки и моторы просчитывает tools/sound.py, высота делает двух соседей разными
+const VOICE = Object.fromEntries(`scout mg 1.05 v8 1.12|hammer how 1.12 v12 .86|engineer pak .95 six 1|porcupine rkt 1.15 six .9|t34 long 1.06 v12 1.06|sherman pak .9 radial 1|renault pak 1.25 four 1.16|kv2 how .96 v12 .8|tiger long .88 petrol .88|merkava smooth 1.02 turbo .92|abrams smooth 1.06 turbine 1|maus long .8 petrol .72
+t26 pak 1.18 four 1.06|bt7 pak 1.1 petrol 1.24|luchs mg 1.14 petrol 1.32|stuart pak 1.14 radial 1.16|chaffee pak .98 v8 1|amx13 long 1.18 v8 1.2|tankette mg 1.26 four 1.34|pt76 pak .92 six 1.16|sheridan rkt 1 two 1.14|pz4 long 1.12 petrol 1.06|panther long .98 petrol .96|cromwell pak .94 petrol 1.14|centurion long .92 petrol .92|t55 long .9 v12 .98|patton long .94 two .92|t72 smooth .98 v12 .94|leo2 smooth 1.1 turbo 1.06|challenger smooth .94 turbo .86|leclerc smooth 1.16 turbo 1.18|t90 smooth .96 v12 .9|k2 smooth 1.12 turbo 1.12|armata smooth .9 turbo 1|strv smooth 1.2 turbine .86
+kv1 long 1.02 v12 .88|is2 heavy 1.06 v12 .84|is7 heavy .98 v12 .76|churchill pak .88 four .82|matilda pak 1.06 six .82|kingtiger heavy 1.12 petrol .8|t35 pak 1.02 petrol .84|charb1 pak .86 six .88|mark4 pak .84 four .72|isu152 how .9 v12 .82|su85 long 1 v12 1.02|stug long 1.08 petrol 1.1|hetzer long 1.14 six 1.1|katyusha rkt 1.08 six 1.06|shilka mg .92 six .96|buratino rkt .86 v12 .92|sturmtiger how .8 petrol .78
+teapot pak 1.3 steam 1|duck pak 1.36 moto 1|pumpkin how 1.3 moto .72|ufo mg .8 hum 1|crab pak .96 two .8|fridge pak .8 cool 1|piano mg .86 cool 1.3|dragon rkt .94 beast 1`.split(/[|\n]/).map((l) => { const [k, g, a, e, b] = l.split(' '); return [k, { g, gr: +a, e, er: +b }]; }));
 // готовый звук: чем дальше, тем тише и глуше
 function hitS(n, v, { pan = 0, rate = 1, far = 1, t = ac.currentTime } = {}) {
   const b = smp[n] || smp[n + (Math.random() < 0.5 ? 1 : 2)]; if (!b) return false; const s = ac.createBufferSource(), g = ac.createGain(), p = ac.createStereoPanner(); s.buffer = b; s.playbackRate.value = rate * R(0.95, 1.06); g.gain.value = v; p.pan.value = pan; let o = s;
@@ -35,9 +41,9 @@ const R = (a, b) => a + Math.random() * (b - a);
 // звон брони и железа: несколько негармоничных призвуков
 function clank(f, v, d, { t = ac.currentTime, pan = 0, out = sfx } = {}) { [1, 1.51, 2.13, 2.87].forEach((k, i) => tone(i % 2 ? 'triangle' : 'sine', f * k * R(0.98, 1.02), f * k * 0.97, d / (1 + i * 0.5), v / (1 + i * 0.7), { t, pan, out })); hiss(0.02, v * 0.8, f * 6, f * 3, { t, pan, out, type: 'bandpass', q: 1.5 }); }
 // выстрел из пушки: щелчок волны, удар в грудь, гул ствола, раскат, потом затвор и гильза. z калибр 0..1
-function cannon(v, pan, z, auto, foe) {
+function cannon(v, pan, z, auto, foe, as) {
   const o = { pan, out: shot }, t = ac.currentTime, w = R(0.93, 1.07);
-  if (hitS(auto ? 'auto' : z > 0.92 ? 'huge' : z > 0.5 ? 'big' : z > 0.18 ? 'mid' : 'small', v * (auto ? 0.62 : 0.8 + z * 0.35), { pan, far: v / (foe ? 0.5 : 0.9), rate: auto ? 1 : 1.08 - z * 0.12 })) return lock(v, pan, z, auto, foe, t);
+  if (hitS(as ? as.g : auto ? 'auto' : z > 0.92 ? 'huge' : z > 0.5 ? 'big' : z > 0.18 ? 'mid' : 'small', v * (auto ? 0.62 : 0.8 + z * 0.35) * (as?.g === 'how' ? 0.78 : 1), { pan, far: v / (foe ? 0.5 : 0.9), rate: as ? as.gr : auto ? 1 : 1.08 - z * 0.12 })) return lock(v, pan, z, auto, foe, t);
   if (auto) { hiss(0.014, 0.5 * v, 10000, 4500, o); hiss(0.08, 0.5 * v, 3000 * w, 300, o); tone('sine', 150 * w, 48, 0.11, 0.66 * v, o); tone('sawtooth', 92 * w, 50, 0.07, 0.2 * v, { ...o, cut: 700 }); if (!foe && every('gz', 130)) clank(R(2100, 2900), 0.014 * v, 0.07, { pan, t: t + 0.12 }); return; }
   hiss(0.02 + z * 0.02, 0.7 * v, 12000, 2600, o); tone('sine', (150 - z * 60) * w, 27, 0.24 + z * 0.42, (0.8 + z * 0.35) * v, o); tone('sawtooth', (84 - z * 26) * w, 30, 0.16 + z * 0.22, (0.3 + z * 0.12) * v, { ...o, cut: 420 }); hiss(0.16 + z * 0.3, (0.56 + z * 0.16) * v, (2500 - z * 1200) * w, 110, o);
   hiss(0.2 + z * 0.14, 0.2 * v, (430 - z * 170) * w, (360 - z * 150) * w, { ...o, type: 'bandpass', q: 7 }); // гудит ствол
@@ -49,27 +55,30 @@ function lock(v, pan, z, auto, foe, t) {
   if (foe) return; if (auto) { if (every('gz', 130)) clank(R(2100, 2900), 0.014 * v, 0.07, { pan, t: t + 0.12 }); return; } if (z > 0.35 && v > 0.8 && mus) { const m = vol.mus * 0.5; mus.gain.cancelScheduledValues(t); mus.gain.setTargetAtTime(m * 0.45, t, 0.012); mus.gain.setTargetAtTime(m, t + 0.13, 0.14); }
   if (z > 0.1 && every('mc', 420)) { const q = t + 0.24 + z * 0.3; clank(R(300, 340) - z * 90, 0.05 * v, 0.09, { pan, t: q }); clank(R(1500, 1900), 0.018 * v, 0.2, { pan, t: q + 0.07 }); hiss(0.05, 0.09 * v, 1500, 800, { pan, t: q + 0.17, type: 'bandpass', q: 4 }); clank(210 - z * 50, 0.075 * v, 0.1, { pan, t: q + 0.2 }); }
 }
-// мотор, гусеницы и привод башни: звучат всё время, пока танк жив
-const eng = [];
+// мотор, гусеницы и привод башни: звучат всё время, пока танк жив. Две кольцевые записи (холостые и ход) перетекают друг в друга по оборотам
+const eng = [], WHEELS = ['katyusha', 'ufo', 'duck'];
+const ring = (n, to) => { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = smp[n]; s.loop = true; s.loopStart = 0.1; s.loopEnd = 2.5; g.gain.value = 0; s.connect(g).connect(to); s.start(0, 0.1 + Math.random() * 2); return { s, g: g.gain, r: s.playbackRate }; };
 export function engine(i, on, { k = 't34', speed = 0, turn = 0, v = 1, pan = 0 } = {}) {
-  if (!ac) return; let e = eng[i]; const t = ac.currentTime;
+  if (!ac) return; let e = eng[i]; const t = ac.currentTime, V = VOICE[k] || VOICE.t34, a = `e_${V.e}0`, b = `e_${V.e}1`, S = (p, x, c = 0.07) => p.setTargetAtTime(x, t, c);
+  if (e && (e.k !== k || !on)) { S(e.m.gain, 0, 0.09); if (e.k !== k || (e.off += 1) > 90) { for (const q of [e.a, e.b, e.tr]) q?.s.stop(t + 0.6); e.o.stop(t + 0.6); eng[i] = null; } return; } if (!on) return;
   if (!e) {
-    if (!on) return; const G = (g, to) => { const n = ac.createGain(); n.gain.value = g; n.connect(to); return n; }, O = (type, to) => { const o = ac.createOscillator(); o.type = type; o.connect(to); o.start(); return o; }, F = (type, f, q, to) => { const n = ac.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; n.connect(to); return n; }, N = (to) => { const s = ac.createBufferSource(); s.buffer = noise; s.loop = true; s.connect(to); s.start(0, i * 0.4); };
-    e = eng[i] = {}; e.p = ac.createStereoPanner(); e.p.connect(sfx); e.g = G(0, e.p); e.lp = F('lowpass', 260, 1.2, e.g); // мотор: рокот цилиндров
-    e.a = O('sawtooth', G(0.5, e.lp)); e.b = O('square', G(0.28, e.lp)); e.c = O('sawtooth', G(0.3, e.lp)); const ch = G(0, F('bandpass', 170, 0.8, e.g)); N(ch); e.d = O('sawtooth', G(0.9, ch.gain));
-    e.tg = G(0, e.p); const tr = G(0, F('bandpass', 1500, 1.1, e.tg)), tl = G(0, F('bandpass', 420, 1.4, e.tg)); N(tr); N(tl); e.t1 = O('square', G(0.6, tr.gain)); e.t2 = O('square', G(0.9, tl.gain)); // лязг траков
-    e.sg = G(0, e.p); e.s = O('sawtooth', F('bandpass', 900, 3, e.sg)); // привод башни
+    load(a); load(b); load(V.g + 1); load(V.g + 2); if (!smp[a] || !smp[b]) return; e = eng[i] = { k, off: 0, rpm: 0, sp: 0, t, born: t }; e.p = ac.createStereoPanner(); e.p.connect(sfx); e.m = ac.createGain(); e.m.gain.value = 0; e.m.connect(e.p);
+    e.lp = ac.createBiquadFilter(); e.lp.type = 'lowpass'; e.lp.frequency.value = 900; e.lp.connect(e.m); e.a = ring(a, e.lp); e.b = ring(b, e.lp); e.tr = smp.e_track && !WHEELS.includes(k) ? ring('e_track', e.m) : null;
+    const f = ac.createBiquadFilter(), g = ac.createGain(); e.o = ac.createOscillator(); e.o.type = 'sawtooth'; f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 3; g.gain.value = 0; e.o.connect(f).connect(g).connect(e.m); e.o.start(); e.sg = g.gain; // привод башни
   }
-  v *= vol.eng * 0.95; const T = TANKS[k], z = Math.max(0, Math.min(1, (T.hp - 70) / 170)), hum = T.hover || T.c === 'x' && !['fridge', 'piano', 'teapot', 'pumpkin', 'dragon'].includes(k), f = (hum ? 92 : 47 - z * 17) * (1 + speed * 0.75) + Math.sin(t * 9 + i) * 0.7, S = (p, x, c = 0.07) => p.setTargetAtTime(x, t, c);
-  S(e.p.pan, pan); S(e.a.frequency, f, 0.12); S(e.b.frequency, f * 1.503, 0.12); S(e.c.frequency, f * 0.5, 0.12); S(e.d.frequency, f * 0.5, 0.12); S(e.lp.frequency, 190 + speed * 330 - z * 30, 0.12);
-  S(e.g.gain, on ? (0.1 + speed * 0.13 + z * 0.03) * v * (hum ? 0.5 : 1) : 0, on ? 0.1 : 0.04); const c = 5 + speed * (17 - z * 5); S(e.t1.frequency, c); S(e.t2.frequency, c * 0.5); S(e.tg.gain, on && !hum && speed > 0.06 ? (0.035 + speed * 0.07) * v : 0, 0.05);
-  S(e.s.frequency, 210 + turn * 160); S(e.sg.gain, on && turn > 0.12 ? turn * 0.035 * v : 0, 0.06);
+  // обороты: завёлся с рыком, на разгоне ревёт, на ходу переключает передачи, на сбросе газа опадает
+  const dt = Math.min(0.1, t - e.t); e.t = t; e.off = 0; const push = Math.max(0, Math.min(1, (speed - e.sp) * 5)); e.sp += (speed - e.sp) * Math.min(1, dt * 3.2);
+  const boot = Math.max(0, 1 - Math.abs(t - e.born - 0.35) / 0.45), gear = e.sp < 0.42 ? e.sp / 0.42 : 0.55 + (e.sp - 0.42) * 0.62, want = Math.max(boot * 0.75, speed < 0.05 ? 0 : 0.3 + gear * 0.55 + push * 0.25); e.rpm += (want - e.rpm) * Math.min(1, dt * (want > e.rpm ? 7 : 3.5));
+  const r = Math.min(1.1, e.rpm), mix = Math.min(1, Math.max(0, (r - 0.12) / 0.34)), wob = 1 + Math.sin(t * 7.3 + i) * 0.012 * (1 - mix); v *= vol.eng;
+  S(e.p.pan, pan); S(e.m.gain, 1, 0.12); S(e.lp.frequency, 700 + r * 4200 + push * 1500, 0.09); S(e.a.r, V.er * (0.94 + r * 0.9) * wob, 0.05); S(e.b.r, V.er * (0.62 + r * 0.5) * wob, 0.05);
+  S(e.a.g, 0.42 * v * Math.cos(mix * 1.571), 0.05); S(e.b.g, (0.58 + push * 0.25) * v * Math.sin(mix * 1.571), 0.05); if (e.tr) { S(e.tr.r, 0.45 + speed * 0.8, 0.07); S(e.tr.g, speed > 0.05 ? (0.08 + speed * 0.2) * v : 0, 0.06); }
+  S(e.o.frequency, 210 + turn * 160); S(e.sg, turn > 0.12 ? turn * 0.035 * v : 0, 0.06);
 }
 function gun(k, i, v, pan) {
-  const T = TANKS[k]; if (!every('sh' + i, 45)) return; const z = Math.max(0, Math.min(1, (T.dmg * Math.min(2, T.pellets) - 12) / 78)); if (T.boom > 2.4) { cannon(v, pan, Math.max(0.75, z)); return; }
-  if (['katyusha', 'buratino', 'porcupine'].includes(k)) { hiss(0.55, 0.3 * v, 700, 3600, { pan, out: shot, type: 'bandpass', q: 1.1, a: 0.02 }); hiss(0.1, 0.4 * v, 4200, 500, { pan, out: shot }); tone('sine', 120, 45, 0.2, 0.4 * v, { pan, out: shot }); return; }
+  const T = TANKS[k], as = VOICE[k]; if (!every('sh' + i, 45)) return; if (as) { load(as.g + 1); load(as.g + 2); } const z = Math.max(0, Math.min(1, (T.dmg * Math.min(2, T.pellets) - 12) / 78)); if (T.boom > 2.4 && as?.g !== 'rkt') { cannon(v, pan, Math.max(0.75, z), 0, 0, as); return; }
+  if (as?.g === 'rkt') { if (hitS('rkt', 0.8 * v, { pan, far: v, rate: as.gr })) return; hiss(0.55, 0.3 * v, 700, 3600, { pan, out: shot, type: 'bandpass', q: 1.1, a: 0.02 }); hiss(0.1, 0.4 * v, 4200, 500, { pan, out: shot }); tone('sine', 120, 45, 0.2, 0.4 * v, { pan, out: shot }); return; }
   if (k === 'duck') tone('sawtooth', 560, 330, 0.12, 0.09 * v, { pan, cut: 1700 }); if (k === 'ufo') tone('sine', 1500, 260, 0.14, 0.12 * v, { pan }); if (k === 'piano') tone('triangle', [262, 330, 392, 523][Math.floor(Math.random() * 4)], 262, 0.4, 0.14 * v, { pan });
-  cannon(v * (T.rate >= 4.5 ? 0.62 : 0.9), pan, z, T.rate >= 4.5);
+  cannon(v * (T.rate >= 4.5 ? 0.62 : 0.9), pan, z, T.rate >= 4.5, 0, as);
 }
 
 // at: { v громкость по расстоянию, pan }

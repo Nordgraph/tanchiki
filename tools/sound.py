@@ -74,8 +74,88 @@ def save(name, lr, share=None, k=2.4, tau=.2, tail=.2, snap=.5, peak=.97):
     p = os.path.join(OUT, name + '.mp3'); subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 's16le', '-ar', str(SR), '-ac', '2', '-i', '-', '-c:a', 'libmp3lame', '-b:a', '112k', p], input=(x * 32767).astype('<i2').tobytes(), check=True)
     a = x.mean(1); S = np.abs(np.fft.rfft(a)) ** 2; f = np.fft.rfftfreq(len(a), 1 / SR); E = lambda u, v: S[(f >= u) & (f < v)].sum() / S.sum(); L = lambda u, v: 20 * np.log10(np.sqrt((a[int(u * SR):int(v * SR)] ** 2).mean() + 1e-9)) if len(a) > u * SR else -99
     print(f'{name:8} {len(x)/SR:.2f} с {os.path.getsize(p)//1024:3} КБ | дБ: удар {L(0,.06):.0f}, 0.2с {L(.18,.26):.0f}, 0.5с {L(.45,.6):.0f}, 1с {L(.95,1.1):.0f} | низ {E(0,120):.2f} грудь {E(120,500):.2f} середина {E(500,3000):.2f} верх {E(3000,20000):.2f}')
+# ---------- пушки с характером ----------
+def shot(z, crack=1, f0=4200, f1=260, tau=.14, sub=(120, 40, 11), subt=.2, pop=.5, ring=0, rf=420, tail=1.4, wet=.7, bright=1500):
+    """один выстрел: удар волны, газы, низ, мультяшный упругий «бом», звон ствола, эхо поля"""
+    d = .45 + z * .8; n = int(d * SR); t = T(d); m = int(.009 * SR)
+    nw = np.concatenate([np.linspace(1, -1, int(.0016 * SR + z * 40)), np.zeros(m)]); nw = fit(nw, hp(nz(m), 1500) * np.exp(-np.arange(m) / (SR * .0018)) * .6)  # N-волна
+    gas = sat(norm(closing(nz(n), f0, f1, tau)), 3.2); low = sat(sweep(d, *sub) * np.exp(-t / subt), 2); chest = norm(bp(nz(n), 90, 330) * np.exp(-t / (.05 + z * .05)))
+    toon = sweep(.26, 330 - z * 130, 74 - z * 20, 19) * np.exp(-T(.26) / .062)
+    dry = fit(norm(nw, crack), gas * .9, low * (.8 + z * .25), chest * .7, toon * pop, plate(rf, .5, 8) * np.exp(-T(.5) * 5) * ring); dry = sat(norm(dry), 2.4 + z)
+    l, r = field(dry, tail, wet, bright); return fit(dry, l), fit(dry, r)
+def rocket():
+    """пуск ракеты: хлопок и уходящий рёв струи"""
+    d = 1.1; n = int(d * SR); t = T(d); jet = closing(nz(n), 7000, 900, .5) * np.minimum(1, t / .03) * np.exp(-t * 2.6) * (1 + .35 * lp(nz(n), 45) / .06); jet = norm(jet)
+    wh = sweep(d, 900, 260, 3) * np.exp(-t * 5) * .12; dry = sat(norm(fit(norm(hp(nz(500), 700) * np.exp(-np.arange(500) / 130), .8), jet, wh, sat(sweep(.4, 150, 50, 14) * np.exp(-T(.4) / .09), 2) * .8)), 2.2)
+    l, r = field(dry, 1.1, .5, 2400); return fit(dry, l), fit(dry, r)
+# ---------- моторы: кольцевые записи, склейки не слышно ----------
+def ring_conv(x, ir): n = len(x); return np.fft.irfft(np.fft.rfft(x) * np.fft.rfft(np.pad(ir, (0, max(0, n - len(ir))))[:n]), n)
+def ring_eq(x, lo, hi, o=2): n = len(x); f = np.fft.rfftfreq(n, 1 / SR) + 1e-6; return np.fft.irfft(np.fft.rfft(x) / np.sqrt(1 + (lo / f) ** (2 * o)) / np.sqrt(1 + (f / hi) ** (2 * o)), n)
+def modes(l, d): t = T(d); return sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t * k) for f, k, a in l)
+def engine(rpm, cyl, pipe, L=2.4, stroke=4, lope=.18, uneven=.0, gas=.5, knock=.3, valve=.12, whine=(), sup=0, drive=2.2, seed=1):
+    """каждая вспышка отдельным хлопком через трубу выхлопа. lope: цилиндры стучат по-разному, uneven: вспышки неровно по времени"""
+    g = np.random.default_rng(seed); cyc = max(1, round(rpm / 60 / (stroke / 2) * L)); n = int(L * SR); x = np.zeros(n); kn = np.zeros(n); va = np.zeros(n); amp = 1 + g.normal(0, lope, cyl); off = g.normal(0, uneven, cyl) / cyl
+    env = np.zeros(n); step = n / cyc / cyl; w = np.exp(-np.arange(int(step * 1.6)) / (step * .42)) * np.minimum(1, np.arange(int(step * 1.6)) / 40)
+    for c in range(cyc):
+        for k in range(cyl):
+            q = (c + k / cyl + off[k] + g.normal(0, .004)) * n / cyc; i = int(q) % n; a = max(.15, amp[k] * (1 + g.normal(0, .07))); x[i] += a; kn[int(q + g.normal(0, 12)) % n] += a * g.uniform(.5, 1.1); np.add.at(env, (i + np.arange(len(w))) % n, w * a)
+            for u in (.3, .62): va[int(q + u * step) % n] += g.uniform(.4, 1)
+    body = ring_conv(x, modes(pipe, .3) * np.minimum(1, T(.3) / .0012)); body /= np.abs(body).max(); nse = g.standard_normal(n); puff = ring_eq(nse * env, 160, 1500); puff /= np.abs(puff).max()
+    y = body + puff * gas; m = ring_conv(kn, modes([(1450, 420, 1), (2300, 600, .7), (3700, 900, .4)], .03)); y += m / np.abs(m).max() * knock; m = ring_conv(va, modes([(4200, 900, 1), (6100, 1300, .6)], .015)); y += m / np.abs(m).max() * valve
+    t = np.arange(n) / SR
+    for f, a in whine: k = round(f * L); y += a * np.sin(2 * np.pi * k / L * t + .5 * np.sin(2 * np.pi * round(3 * L) / L * t))
+    if sup: q = ring_eq(g.standard_normal(n), 700, 5200); y += q / np.abs(q).max() * sup
+    y = np.tanh(y / np.abs(y).max() * drive); return ring_eq(y, 38, 6500)
+def steam(rate, L=2.4):
+    n = int(L * SR); k = round(rate * L); t = np.arange(n) / SR; ph = (t * k / L) % 1; q = ring_eq(rng.standard_normal(n), 260, 3800); y = q / np.abs(q).max() * np.exp(-ph * 5) * np.minimum(1, ph / .03) * (1 + .4 * (np.floor(t * k / L) % 4 == 0)); y += .35 * np.sin(2 * np.pi * round(62 * L) / L * t) * np.exp(-ph * 6); return np.tanh(y * 2)
+def hum(f, L=2.4):
+    n = int(L * SR); t = np.arange(n) / SR; R = lambda q: round(q * L) / L; return np.tanh(1.3 * sum(a * np.sin(2 * np.pi * R(f * k) * t + 1.6 * np.sin(2 * np.pi * R(v) * t)) for k, a, v in ((1, .6, 1.3), (1.5, .3, 2.1), (2.01, .25, 5), (4, .12, 7.4))))
+def growl(f, L=2.4):
+    y = engine(f * 30, 4, [(95, 26, 1), (210, 40, .8), (430, 60, .6), (820, 90, .35)], L, lope=.4, uneven=.18, gas=.9, knock=0, valve=0, seed=5); t = np.arange(len(y)) / SR; return y * (.72 + .28 * np.sin(2 * np.pi * round(1.6 * L) / L * t))
+def tracks(L=2.4, links=30):
+    """гусеница: удары траков, палец в проушине скрипит, хрустит грунт"""
+    n = int(L * SR); x = np.zeros(n); y2 = np.zeros(n); g = np.random.default_rng(3)
+    for i in range(links): q = int((i + g.normal(0, .06)) * n / links) % n; x[q] += g.uniform(.5, 1); y2[int(q + .5 * n / links) % n] += g.uniform(.2, .6)
+    a = ring_conv(x, modes([(310, 70, 1), (690, 90, .7), (1240, 120, .5), (2100, 160, .3), (3350, 240, .15)], .12)); b = ring_conv(y2, modes([(1800, 200, 1), (2900, 260, .7)], .05)); gr = ring_eq(g.standard_normal(n), 200, 1700); e = ring_conv(x, np.exp(-T(.09) / .03)); t = np.arange(n) / SR
+    sq = np.sin(2 * np.pi * round(1130 * L) / L * t + 2.2 * np.sin(2 * np.pi * round(links / L / 2) * t)) * np.maximum(0, np.sin(2 * np.pi * t * round(1.25 * L) / L)) ** 6
+    return np.tanh(1.6 * (a / np.abs(a).max() + b / np.abs(b).max() * .3 + gr * e / np.abs(gr * e).max() * .7 + sq * .05))
+def ring_mix(y, share):
+    """баланс полос: без середины мотор пропадает на ноутбуке и телефоне, без низа звучит как бритва"""
+    b = [ring_eq(y, 30, 120, 3), ring_eq(y, 120, 500, 3), ring_eq(y, 500, 3000, 3), ring_eq(y, 3000, 9000, 3)]; y = sum(q * np.sqrt(k / ((q ** 2).mean() + 1e-12)) for q, k in zip(b, share)); return np.tanh(y / np.sqrt((y ** 2).mean()) * .55)
+MIX = dict(v12=(.34, .4, .22, .04), turbo=(.4, .36, .2, .04), turbine=(.16, .3, .42, .12), petrol=(.3, .46, .2, .04), radial=(.3, .42, .24, .04), four=(.2, .44, .32, .04), v8=(.32, .44, .21, .03), six=(.24, .44, .28, .04), two=(.22, .4, .32, .06), steam=(.24, .22, .4, .14), hum=(.42, .44, .14, 0), beast=(.32, .38, .28, .02), moto=(.18, .46, .32, .04), cool=(.44, .42, .13, .01), track=(.08, .4, .44, .08))
+def loop(name, y):
+    y = ring_mix(y, MIX[name[2:].rstrip('01')])
+    """кольцо пишется с запасом 0.4 с, игра крутит любой кусок длиной ровно в кольцо"""
+    y = y / np.sqrt((y ** 2).mean()) * .2; y = y / max(1, np.abs(y).max() / .97); x = np.concatenate([y, y[:int(.4 * SR)]]); p = os.path.join(OUT, name + '.mp3')
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 's16le', '-ar', str(SR), '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', '64k', p], input=(x * 32767).astype('<i2').tobytes(), check=True)
+    S = np.abs(np.fft.rfft(y)) ** 2; f = np.fft.rfftfreq(len(y), 1 / SR); E = lambda u, v: S[(f >= u) & (f < v)].sum() / S.sum(); print(f'{name:9} {len(y)/SR:.2f} с {os.path.getsize(p)//1024:3} КБ | центр {(S*f).sum()/S.sum():.0f} Гц | низ {E(0,120):.2f} грудь {E(120,500):.2f} середина {E(500,3000):.2f} верх {E(3000,20000):.2f}')
+PIPE = dict(v12=[(58, 20, 1), (116, 30, .9), (205, 45, .6), (410, 80, .35), (760, 130, .2)], smooth=[(72, 26, 1), (150, 40, .8), (290, 60, .4), (560, 110, .2)], open=[(84, 30, 1), (190, 40, .9), (380, 60, .7), (850, 110, .45), (1500, 180, .25)], tin=[(120, 36, 1), (260, 50, .9), (540, 80, .6), (1150, 130, .4)], deep=[(46, 16, 1), (92, 24, .8), (170, 40, .5), (330, 80, .25)])
+ENG = { # имя: (холостые, ход)
+    'v12': lambda r: engine((520, 1250)[r], 12, PIPE['v12'], lope=.3, uneven=.12, gas=.55, knock=(.5, .34)[r], seed=11),                                            # советский дизель: грубый, с перестуком
+    'turbo': lambda r: engine((620, 1450)[r], 8, PIPE['deep'], lope=.12, uneven=.02, gas=.6, knock=.22, whine=((900, .03), (1360, .02)) if not r else ((1900, .06), (2850, .04)), sup=(.05, .12)[r], seed=12),
+    'turbine': lambda r: engine((900, 1500)[r], 12, PIPE['smooth'], lope=.03, gas=1, knock=0, valve=0, whine=((640, .22), (1285, .12), (2570, .05)) if not r else ((980, .3), (1965, .17), (3930, .08)), sup=(.5, .8)[r], drive=1.5, seed=13),
+    'petrol': lambda r: engine((560, 1500)[r], 12, PIPE['smooth'], lope=.14, uneven=.04, gas=.45, knock=.06, valve=.2, seed=14),                                     # «Майбах»: ровный рык
+    'radial': lambda r: engine((480, 1200)[r], 9, PIPE['open'], lope=.34, uneven=.2, gas=.6, knock=.12, valve=.22, seed=15),                                         # звезда от самолёта: хлопает
+    'four': lambda r: engine((430, 1050)[r], 4, PIPE['tin'], lope=.3, uneven=.08, gas=.6, knock=.2, valve=.3, seed=16),                                              # старый трактор: тук-тук
+    'v8': lambda r: engine((600, 1700)[r], 8, PIPE['open'], lope=.3, uneven=.26, gas=.45, knock=.05, valve=.12, seed=17),                                            # булькает
+    'six': lambda r: engine((560, 1350)[r], 6, PIPE['tin'], lope=.16, uneven=.04, gas=.5, knock=.34, valve=.2, seed=18),                                             # грузовик
+    'two': lambda r: engine((560, 1300)[r], 8, PIPE['open'], stroke=2, lope=.12, uneven=.03, gas=.4, knock=.3, whine=((700, .04),) if not r else ((1620, .09), (3240, .03)), seed=19),
+    'steam': lambda r: steam((2.9, 6.6)[r]), 'hum': lambda r: hum((74, 118)[r]), 'beast': lambda r: growl((9, 17)[r]),
+    'moto': lambda r: engine((900, 2300)[r], 2, PIPE['tin'], stroke=2, lope=.2, uneven=.1, gas=.35, knock=.05, valve=.1, seed=20),                                    # лодочный моторчик
+    'cool': lambda r: engine((1450, 1450)[r], 2, PIPE['deep'], lope=.05, gas=.15, knock=0, valve=.35, whine=((100, .5), (200, .25), (300, .12)) if not r else ((150, .5), (300, .25), (450, .14)), drive=1.3, seed=21),
+}
+GUNS = { # имя: (выстрел, доли низ/грудь/середина/верх, перегруз, спад, хвост)
+    'mg': (lambda: shot(.02, 1, 7000, 520, .03, (240, 90, 34), .04, .35, .1, 900, .5, .35, 2900), (.14, .42, .36, .08), 2.4, .045, .08), 'pak': (lambda: shot(.14, 1, 6200, 420, .06, (210, 66, 24), .08, .6, .35, 760, .9, .5, 2400), (.2, .42, .3, .08), 2.8, .08, .13),
+    'long': (lambda: shot(.5, 1, 5200, 300, .11, (150, 46, 13), .18, .5, .4, 520, 1.7, .75, 1900), (.26, .4, .27, .07), 3.2, .14, .2), 'smooth': (lambda: shot(.62, 1, 6400, 240, .09, (140, 38, 15), .2, .55, .12, 300, 1.8, .8, 1700), (.32, .36, .25, .07), 3.8, .13, .2),
+    'heavy': (lambda: shot(.85, .9, 3600, 190, .19, (112, 33, 8), .3, .6, .25, 260, 2.2, .85, 1200), (.36, .39, .21, .04), 4, .22, .2), 'how': (lambda: shot(1.1, .6, 2300, 140, .27, (96, 28, 6), .4, .8, .1, 180, 2.5, .95, 950), (.42, .39, .17, .02), 4.2, .3, .24), 'rkt': (rocket, (.2, .34, .36, .1), 2.4, .5, .3),
+}
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
+    for k, (f, *q) in GUNS.items():
+        for i in (1, 2): save(f'{k}{i}', f(), *q, .45)
+    for k, f in ENG.items(): loop(f'e_{k}0', f(0)); loop(f'e_{k}1', f(1))
+    loop('e_track', tracks())
+    if 'new' in sys.argv: sys.exit()
     for i in (1, 2):
         save(f'auto{i}', auto(), (.24, .4, .28, .08), 2.6, .05, .1, .6); save(f'small{i}', cannon(.12), (.26, .4, .27, .07), 3, .09, .13); save(f'mid{i}', cannon(.42), (.27, .4, .26, .07), 3.4, .13, .15); save(f'big{i}', cannon(.75), (.3, .4, .24, .06), 3.8, .19, .17)
         save(f'hit{i}', armor(330 + i * 60, .2), (.16, .42, .32, .1), 2.4, .07, .3, .4); save(f'boom{i}', boom(.25), (.3, .4, .25, .05), 3.4, .2, .16, .3); save(f'blast{i}', boom(.9), (.34, .4, .22, .04), 4, .34, .18, .3); save(f'ric{i}', ric())
